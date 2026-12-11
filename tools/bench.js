@@ -9,6 +9,9 @@
  *          repository, because the emulator writes beside its BIOS (the console's settings) and beside its games'
  *          saves (memory cards). The scratch folder is removed at the end.
  * --games  folders or files, read where they are. Pad Test (loader/games/Pad_Test.elf) always runs first.
+ * --bios-screen  also the BIOS with no game in the console, which needs nothing but the BIOS and is real work for
+ *          the emulator: its start-up animation (frames 100 to 700), and the screen it then waits on (a console
+ *          that has never been set up asks for its language; frames 900 to 2700).
  * --skip   frames run before the clock starts (the console's start-up); --frames, the frames timed.
  * --cpus   the processors the emulator may use, as taskset takes them. The head unit has four slow ones and its
  *          own software keeps about one and a half of them busy.
@@ -21,7 +24,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
 const core = require('./core');
 
 const ROOT = core.ROOT;
@@ -73,6 +75,12 @@ function unknown(known) {
     return bad;
 }
 
+/** the BIOS with no game in the console: two stretches of it */
+const BIOS_SCREEN = [
+    { name: '(BIOS) start-up animation', game: null, skip: 100, frames: 600, vars: { pcsx2_fastboot: 'disabled' } },
+    { name: '(BIOS) first screen', game: null, skip: 900, frames: 1800, vars: { pcsx2_fastboot: 'disabled' } }
+];
+
 function games(given) {
     const list = [];
     const add = (f) => { if (list.indexOf(f) < 0) list.push(f); };
@@ -85,21 +93,17 @@ function games(given) {
     return list;
 }
 
-/** run a command where ps2-core runs (WSL on Windows) */
-function sh(script) {
-    const r = process.platform === 'win32' ? spawnSync('wsl.exe', ['-e', 'sh', '-c', script], { encoding: 'utf8', windowsHide: true })
-        : spawnSync('sh', ['-c', script], { encoding: 'utf8' });
-    if (r.status !== 0) throw new Error(script + ': ' + String(r.stderr || '').trim());
-    return String(r.stdout || '').trim();
-}
-const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+const sh = core.sh, q = core.q;
 
 /** one run: the line ps2-core prints, as an object */
-function run(scratch, game, setting, o) {
+function run(scratch, scene, setting, o) {
     const saves = scratch + '/saves';
-    sh('rm -rf ' + q(saves) + ' && mkdir -p ' + q(saves));        // a fresh memory card every time
-    const args = ['--bench', String(o.frames), '--skip', String(o.skip), '--system', scratch, '--saves', saves, '--game', { path: game }];
-    Object.keys(setting.vars).forEach((k) => args.push('--var', k + '=' + setting.vars[k]));
+    // a fresh memory card every time, and a console that has never been set up
+    sh('rm -rf ' + q(saves) + ' && mkdir -p ' + q(saves) + ' && rm -f ' + q(scratch) + '/pcsx2/bios/*.nvm ' + q(scratch) + '/pcsx2/bios/*.mec');
+    const args = ['--bench', String(scene.frames || o.frames), '--skip', String(scene.skip === undefined ? o.skip : scene.skip), '--system', scratch, '--saves', saves];
+    if (scene.game) args.push('--game', { path: scene.game });
+    const vars = Object.assign({}, scene.vars || {}, setting.vars);
+    Object.keys(vars).forEach((k) => args.push('--var', k + '=' + vars[k]));
     const r = core.ask(args, o.timeout, { cpus: o.cpus });
     const line = r.out.split('\n').filter((l) => l[0] === '{').pop();
     let j = null;
@@ -114,6 +118,7 @@ function main(argv) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--list') o.list = true;
         else if (a === '--slow') o.slow = true;
+        else if (a === '--bios-screen') o.biosScreen = true;
         else if (a === '--bios') { o.bios = v; i++; }
         else if (a === '--games') { o.games.push(v); i++; }
         else if (a === '--frames') { o.frames = Number(v); i++; }
@@ -133,22 +138,21 @@ function main(argv) {
     if (!o.bios || !fs.existsSync(o.bios)) { console.error('bench: --bios FILE, the BIOS dump of your own console (it is linked, never copied)'); return 2; }
 
     const settings = SETTINGS.filter((s) => (o.only ? o.only.indexOf(s.name) >= 0 : o.slow || !s.slow));
-    const list = games(o.games);
-    const scratch = sh('mktemp -d /tmp/ps2-bench.XXXXXX');
+    const list = games(o.games).map((g) => ({ name: path.basename(g), game: g })).concat(o.biosScreen ? BIOS_SCREEN : []);
+    const scratch = core.scratch(o.bios);
     const cpu = sh('grep -m1 "model name" /proc/cpuinfo | cut -d: -f2').trim();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const outFile = path.join(ROOT, 'out', 'bench-' + stamp + '.jsonl');
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     let failed = 0;
     try {
-        sh('mkdir -p ' + q(scratch + '/pcsx2/bios') + ' && ln -s ' + q(core.seen(path.resolve(o.bios))) + ' ' + q(scratch + '/pcsx2/bios/' + path.basename(o.bios)));
         console.log('On THIS COMPUTER (' + cpu + (o.cpus ? ', processors ' + o.cpus : ', every processor') + '), not the head unit. '
-            + o.frames + ' frames timed after ' + o.skip + ' of start-up.\n');
+            + 'A game: ' + o.frames + ' frames timed after ' + o.skip + ' of start-up.\n');
         console.log('| game | setting | frames a second | of the console\'s own | processor time a frame, all threads | busiest thread | memory at most |');
         console.log('|---|---|---:|---:|---:|---:|---:|');
-        list.forEach((game) => settings.forEach((s) => {
-            const j = run(scratch, game, s, o);
-            j.game = path.basename(game); j.setting = s.name; j.vars = s.vars; j.cpus = o.cpus || 'all'; j.host = cpu;
+        list.forEach((scene) => settings.forEach((s) => {
+            const j = run(scratch, scene, s, o);
+            j.game = scene.name; j.setting = s.name; j.vars = s.vars; j.cpus = o.cpus || 'all'; j.host = cpu;
             fs.appendFileSync(outFile, JSON.stringify(j) + '\n');
             if (!j.ok) { failed++; console.log('| ' + j.game + ' | ' + s.name + ' | ' + String(j.error).slice(0, 80) + ' | | | | |'); return; }
             const top = (j.threads || []).reduce((m, t) => Math.max(m, t.ms_frame), 0);
@@ -156,13 +160,13 @@ function main(argv) {
                 + ' | ' + j.cpu_ms_frame.toFixed(2) + ' ms | ' + top.toFixed(2) + ' ms | ' + Math.round(j.peak_kb / 1024) + ' MB |');
         }));
     } finally {
-        if (/^\/tmp\/ps2-bench\.[A-Za-z0-9]{6}$/.test(scratch)) sh('rm -rf ' + q(scratch));
+        core.drop(scratch);
     }
     console.log('\nEvery run in full: ' + path.relative(ROOT, outFile));
     return failed ? 1 : 0;
 }
 
-module.exports = { SETTINGS, options, unknown, games };
+module.exports = { SETTINGS, BIOS_SCREEN, options, unknown, games };
 
 if (require.main === module) {
     try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error('bench: ' + e.message); process.exitCode = 1; }

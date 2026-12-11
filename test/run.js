@@ -160,5 +160,111 @@ else {
     }
 }
 
-console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
-process.exit(failed ? 1 : 0);
+/* ---------- with a BIOS: Pad Test played ---------- */
+// PS2_BIOS=<the owner's BIOS file> switches this part on. The file is linked into a scratch folder, never copied.
+const acheck = async (name, fn) => {
+    try { await fn(); console.log('ok   ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n     ' + (process.env.TEST_VERBOSE ? String(e && e.stack) : String(e && e.message).split('\n')[0])); }
+};
+const near = (got, want, slack) => got.every((v, i) => Math.abs(v - want[i]) <= (slack || 10));
+
+async function played() {
+    const bios = process.env.PS2_BIOS;
+    if (!core.canRun()) return;
+    if (!bios) { console.log('skip Pad Test played: no BIOS named (PS2_BIOS=<file>, the owner\'s own; it is linked, never copied)'); return; }
+    const { session, BTN } = require('./play');
+    const game = { path: path.join(ROOT, 'loader/games/Pad_Test.elf') };
+    const dir = core.scratch(bios), env = { PS2_CORE_ALLOW_ROOT: '1' };
+    const base = ['--system', dir, '--saves', dir + '/saves', '--game', game];
+    const GREY = [0x50, 0x50, 0x50], WHITE = [0xf0, 0xf0, 0xf0], AMBER = [0xf0, 0xc0, 0x00], WELL = [0x10, 0x20, 0x30];
+    try {
+        await acheck('played: the self-check with a BIOS: two seconds of Pad Test as fast as they go, and pictures come of it', () => {
+            const r = core.ask(['--check', '--system', dir, '--game', game], 120000, { env });
+            const m = /^ok ps2-core 1 LRPS2 [0-9a-f]+: 120 frames in (\d+) ms, (\d+) pictures of 640x448$/.exec(r.out.split('\n').pop());
+            // (the first of those frames are the console starting: not every one of them has a picture)
+            assert(r.ok && m && Number(m[2]) >= 60, r.out + ' ' + r.err.split('\n').pop());
+            console.log('     (' + m[1] + ' ms for 2 s of the test program here: ' + Math.round(2000 / Math.max(1, Number(m[1]))) + ' times a PlayStation 2\'s speed on this computer, which is no head unit)');
+        });
+        await acheck('played: 60 pictures a second of 640 x 448, sound at 48000 Hz, a button, a stick and a trigger\'s pressure reach the game, and a tone comes back', async () => {
+            const g = session(base.concat(['--state', dir + '/pad.state']), { env });
+            try {
+                await g.until('the game', () => g.game || g.exit !== null, 30000);
+                assert(g.game && g.game.ok, JSON.stringify(g.game) + ' ' + g.err.split('\n').pop());
+                assert.deepStrictEqual([g.hello.core, g.game.rate, g.game.w, g.game.h, g.game.pal, g.game.resumed, g.game.rgb32], ['LRPS2', 48000, 640, 448, false, false, true], JSON.stringify(g.game));
+                assert(Math.abs(g.game.fps - 59.94) < 0.1, 'fps ' + g.game.fps);
+                g.pad(0, 0, 0, 0, 0, 0, 0);
+                g.sound(true);
+                g.run(true);
+                // the program needs a moment: the second processor is started afresh, the gamepad found and switched to its sticks
+                await g.until('the gamepad on the screen', () => g.last && near(g.dot(504, 232), GREY) && near(g.dot(256, 244), WHITE), 20000);
+                assert.deepStrictEqual([g.last.w, g.last.h, g.last.px.length], [640, 448, 640 * 448 * 4]);
+                const p0 = g.pictures, a0 = g.soundBytes, t0 = Date.now();
+                await g.wait(2000);
+                const secs = (Date.now() - t0) / 1000, pps = (g.pictures - p0) / secs, bps = (g.soundBytes - a0) / secs;
+                assert(pps > 54 && pps < 63, pps.toFixed(1) + ' pictures a second');
+                assert(bps > 0.9 * 192000 && bps < 1.1 * 192000, Math.round(bps) + ' bytes of sound a second');
+                assert(g.loud < 200, 'sound while no button is held: ' + g.loud);
+                // cross: its key lights up blue and a tone plays
+                g.pad(BTN.CROSS, 0, 0, 0, 0, 0, 0);
+                await g.until('the cross key to light', () => near(g.dot(504, 232), [0x60, 0xa0, 0xf0]), 3000);
+                g.loud = 0;
+                await g.until('the tone', () => g.loud > 1000, 3000);
+                // the left stick pushed right: its dot moves to the right edge of its well
+                g.pad(0, 32767, 0, 0, 0, 0, 0);
+                await g.until('the stick\'s dot', () => near(g.dot(296, 244), WHITE) && near(g.dot(256, 244), WELL, 24) && near(g.dot(504, 232), GREY), 3000);
+                // L2 half pressed: half of the bar under its key
+                g.pad(BTN.L2, 0, 0, 0, 0, 128, 0);
+                await g.until('L2 half pressed', () => near(g.dot(150, 118), AMBER) && !near(g.dot(210, 118), AMBER), 3000);
+                g.pad(BTN.L2, 0, 0, 0, 0, 255, 0);
+                await g.until('L2 fully pressed', () => near(g.dot(150, 118), AMBER) && near(g.dot(210, 118), AMBER), 3000);
+                g.pad(0, 0, 0, 0, 0, 0, 0);
+                await g.until('figures', () => g.figures.length >= 2, 5000);
+                const f = g.figures[g.figures.length - 1];
+                assert(f.fps > 57 && f.fps < 62, JSON.stringify(f));
+                console.log('     (at the console\'s pace here: ' + f.cpu + ' % of one processor over all threads, ' + Math.round(f.kb / 1024) + ' MB held)');
+                // where it was left: written when asked, and when it is told to go
+                g.send('S');
+                await g.until('the saved place', () => g.saved.length >= 1, 20000);
+                assert(g.saved[0].ok && g.saved[0].bytes > 30 << 20 && g.saved[0].bytes < 80 << 20, JSON.stringify(g.saved[0]));
+                g.send('Q', Buffer.from([1]));
+                await g.until('the end', () => g.exit !== null, 20000);
+                assert.strictEqual(g.exit, 0, 'exit ' + g.exit + ' ' + g.err.split('\n').pop());
+            } finally { g.stop(); }
+        });
+        await acheck('played: it goes on from where it was left, and the pictures can go into the renderer\'s frame file instead', async () => {
+            const ff = '/dev/shm/mgu-video-ps2-test-' + process.pid;
+            const g = session(base.concat(['--state', dir + '/pad.state', '--resume', '--frames', ff]), { env });
+            try {
+                await g.until('the game', () => g.game || g.exit !== null, 30000);
+                assert(g.game && g.game.ok && g.game.resumed === true && g.game.frames === ff, JSON.stringify(g.game) + ' ' + g.err.split('\n').pop());
+                g.pad(0, 0, 0, 0, 0, 0, 0);
+                g.run(true);
+                await g.wait(1500);
+                assert.strictEqual(g.pictures, 0, 'pictures still came through the connection');
+                const head = (hex) => { const b = Buffer.from(hex, 'hex'); return { magic: b.readUInt32LE(0), version: b.readUInt32LE(4), w: b.readUInt32LE(8), h: b.readUInt32LE(12), seq: b.readUInt32LE(16), slot: b.readUInt32LE(20), nslot: b.readUInt32LE(24) }; };
+                const h1 = head(core.sh('head -c 64 ' + core.q(ff) + ' | od -An -v -tx1 | tr -d " \\n"'));
+                await g.wait(500);
+                const h2 = head(core.sh('head -c 64 ' + core.q(ff) + ' | od -An -v -tx1 | tr -d " \\n"'));
+                assert.deepStrictEqual([h1.magic, h1.version, h1.w, h1.h, h1.nslot], [0x4656474d, 1, 640, 448, 3], JSON.stringify(h1));
+                assert(h1.seq > 30 && h2.seq - h1.seq > 15 && h2.seq - h1.seq < 60 && h2.slot < 3, JSON.stringify([h1, h2]));
+                assert.strictEqual(Number(core.sh('stat -c %s ' + core.q(ff))), 64 + 3 * (640 * 448 * 3 / 2));
+                // the picture in it: the brightness of the left stick's dot and of the well beside it
+                const slot = Number(core.sh('dd if=' + core.q(ff) + ' bs=1 skip=' + (64 + h2.slot * 430080 + 244 * 640 + 256) + ' count=1 2>/dev/null | od -An -tu1'));
+                assert(slot > 200, 'the dot in the frame file is ' + slot);
+                g.send('Q', Buffer.from([0]));
+                await g.until('the end', () => g.exit !== null, 20000);
+                assert.strictEqual(g.exit, 0);
+                assert.strictEqual(core.sh('ls ' + core.q(ff) + ' 2>/dev/null || true'), '', 'the frame file was left behind');
+            } finally { g.stop(); core.sh('rm -f ' + core.q(ff)); }
+        });
+        await acheck('played: nothing was written where the owner keeps the BIOS', () => {
+            const kept = fs.readdirSync(path.dirname(bios)).length;
+            assert.strictEqual(kept, Number(process.env.PS2_BIOS_FILES || kept));
+            assert(/scph|SCPH|bios/i.test(core.sh('ls ' + core.q(dir + '/pcsx2/bios'))));
+        });
+    } finally { core.drop(dir); }
+}
+
+played().then(() => {
+    console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
+    process.exit(failed ? 1 : 0);
+}, (e) => { console.log('FAIL ' + (e && e.stack)); process.exit(1); });

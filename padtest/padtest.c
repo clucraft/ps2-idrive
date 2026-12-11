@@ -193,14 +193,18 @@ static void sound_init(void)
     audsrv_set_volume(MAX_VOLUME);
 }
 
-/* Keep three frames of sound waiting: a square wave of that many cycles a second, or silence. */
+static int sound_queued, sound_fed;                             /* bytes waiting (for the screen), and blocks handed over */
+
+/* Keep three frames of sound waiting: a square wave of that many cycles a second, or silence. The first block goes
+ * out whatever the module says is waiting: it starts playing only when it is given something, and until then it
+ * counts half of its own buffer as waiting. */
 static void sound_feed(int hz)
 {
     static u32 phase;
     u32 step = hz ? (u32)(((u64)(u32)hz << 32) / RATE) : 0;
     int i, n;
     if (!have_sound) return;
-    for (n = 0; n < 4 && audsrv_queued() < 3 * (int)sizeof(wave); n++) {
+    for (n = 0; n < 4 && (!sound_fed || (sound_queued = audsrv_queued()) < 3 * (int)sizeof(wave)); n++) {
         for (i = 0; i < PER_FRAME; i++) {
             s16 v = 0;
             if (hz) { phase += step; v = (phase & 0x80000000u) ? 3000 : -3000; }
@@ -208,6 +212,7 @@ static void sound_feed(int hz)
             wave[2 * i + 1] = v;
         }
         audsrv_play_audio((const char *)wave, (int)sizeof(wave));
+        sound_fed = 1;
     }
 }
 
@@ -303,8 +308,10 @@ int main(void)
         text(16, 156, 2, DIM, "FRAME");
         number(64, 156, 2, WHITE, frame, 6);
         text(16, 172, 2, DIM, "SOUND");
-        if (have_sound) text(64, 172, 2, GREEN, "ON");
-        else text(64, 172, 2, ORANGE, "NONE");
+        if (have_sound) {
+            text(64, 172, 2, GREEN, "ON");
+            number(88, 172, 2, sound_queued < 0 ? ORANGE : DIM, (u32)(sound_queued < 0 ? -sound_queued : sound_queued), 5);
+        } else text(64, 172, 2, ORANGE, "NONE");
         text(176, 156, 2, DIM, "T X S O");
         text(176, 172, 2, DIM, "PLAY A TONE");
         rect((int)(frame % 304), 194, 16, 8, GREEN);                /* runs across in five seconds, evenly */

@@ -52,4 +52,28 @@ function ask(args, timeout, opt) {
     return { ok: r.status === 0, status: r.status, out: opt.raw ? r.stdout : String(r.stdout || '').trim(), err: String(r.stderr || '').trim(), how: c.how };
 }
 
-module.exports = { BIN, ROOT, command, present, canRun, ask, wslPath, seen };
+/** run a shell line where ps2-core runs (inside WSL on Windows); its output, trimmed */
+function sh(script) {
+    const r = WIN ? spawnSync('wsl.exe', ['-e', 'sh', '-c', script], { encoding: 'utf8', windowsHide: true })
+        : spawnSync('sh', ['-c', script], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(script + ': ' + String(r.stderr || '').trim());
+    return String(r.stdout || '').trim();
+}
+const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+
+/** A scratch folder for one run with a BIOS, outside the repository: <it>/pcsx2/bios/<name> is a LINK to the
+ * owner's BIOS file, which is never copied, and <it>/saves is empty. The emulator writes beside its BIOS (the
+ * console's settings) and into saves (memory cards); with the link, all of that lands here and nothing is written
+ * where the owner keeps his file. Returns the folder as ps2-core sees it. */
+function scratch(bios) {
+    if (!fs.existsSync(bios) || !fs.statSync(bios).isFile()) throw new Error('no BIOS file at ' + bios);
+    const dir = sh('mktemp -d /tmp/ps2-scratch.XXXXXX');
+    sh('mkdir -p ' + q(dir + '/pcsx2/bios') + ' ' + q(dir + '/saves') + ' && ln -s ' + q(seen(path.resolve(bios))) + ' ' + q(dir + '/pcsx2/bios/' + path.basename(bios)));
+    return dir;
+}
+/** remove a scratch folder (and nothing that does not look like one) */
+function drop(dir) {
+    if (/^\/tmp\/ps2-scratch\.[A-Za-z0-9]{6}$/.test(dir)) sh('rm -rf ' + q(dir));
+}
+
+module.exports = { BIN, ROOT, command, present, canRun, ask, wslPath, seen, sh, q, scratch, drop };

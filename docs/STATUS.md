@@ -3,8 +3,39 @@
 Last updated 2026-12-11.
 
 - **Phase 0 (reading): done on the PC.** One step of it is left: the read-only probe of the car, which waits for the owner's OK, the SSH key and the car's address. What was read is in [RECON.md](RECON.md).
-- **Phase 1 (on the PC): the programs are built, and nothing has been timed.** The emulator `ps2-core` and the test program Pad Test exist as files built from this repository, and the checks that need no BIOS pass on the PC. **No PlayStation 2 program has run yet, not even Pad Test: the emulator starts nothing without a BIOS, and there is none on this PC that the owner has named.** Every figure the brief asks for waits on that.
+- **Phase 1 (on the PC): the emulator runs, Pad Test plays, and the first figures are in.** With the owner's BIOS (SCPH-39001, USA, v1.60) `ps2-core` starts Pad Test and the BIOS's own screen, with picture, sound, gamepad and a saved place, all on the PC. Three scenes have been timed under 18 settings. **No game has been timed: no folder of game dumps has been named yet**, and that is what the gate is to be judged on.
 - **Nothing of this project has run on the car.**
+
+## The first figures, and what they say
+
+**All of this is the PC** (Ryzen 7 9800X3D, the emulator held to four of its cores, in WSL2), 2026-12-11. `node tools/bench.js --bios FILE --cpus 0,2,4,6 --bios-screen --slow` prints the whole table; each run's full line is in `out/` (not in git).
+
+| Scene | Frames a second | Times the console's speed | Processor time a frame, all threads | Busiest thread | Memory at most |
+|---|---:|---:|---:|---:|---:|
+| Pad Test (a console with next to nothing to do) | 1534 | 25.6 | 0.99 ms | 0.39 ms | 293 MB |
+| The BIOS's start-up animation, no game in the console | 242 | 4.0 | 8.6 ms | 2.9 ms | 339 MB |
+| The screen the BIOS then waits on (it asks for a language) | 240 | 4.0 | 8.3 ms | 3.0 ms | 340 MB |
+
+Where the time goes in the two BIOS scenes, as the core ships (software renderer with two worker threads): the two workers 2.8 to 3.0 ms each, the thread that feeds them 1.8 to 1.9 ms, the console's processor 0.5 to 1.1 ms. **Nine tenths of it is drawing.**
+
+What each setting did, on those two scenes:
+
+- **The software renderer's threads are the only lever that moved anything.** None: 165 to 180 frames a second, all 5.5 to 6.0 ms on one thread. One: 159. Two (the default): 241. Three: 266 to 269, with 9.5 to 9.7 ms of processor time a frame.
+- **Nothing on the console processor's side changed a figure**: the slower clock (75, 60, 50%), cycle skipping in three strengths, the vector unit's own thread, the host doing the second processor's modules, fast disc reads, the looser floating point, all within 2% of the baseline. These scenes do not load that processor, so this says nothing yet about what those levers do for a game.
+- **Fast memory off** costs nothing here and holds 35 MB less.
+- **Without the recompiler** (the interpreter) the start-up animation runs at 65 frames a second on this PC, with 13.7 ms a frame on the console processor's thread; Pad Test at 50, below the console's own speed. If the head unit could not run recompiled code, there would be nothing to discuss.
+
+**What this says about the head unit, and how far.** The only factor measured between the two machines is Half-Life's software renderer: the PC is 5.3 to 7.2 times the head unit, core for core. Put on these figures, and it is an estimate until the car has been measured:
+
+- Pad Test: 2.1 to 2.8 ms on its busiest thread, 5 to 7 ms in all. An idle PlayStation 2 should fit.
+- The BIOS's own screens: 15 to 22 ms on each of the two drawing threads, against the 16.7 ms a frame has; 44 to 62 ms of processor time a frame, which at full speed is 2.6 to 3.7 of the head unit's four cores, of which its own software keeps about one and a half busy. **By this estimate the console's own start-up screen, with no game, is at the edge of what the head unit has or past it, and what it lacks is drawing.** A 3D game draws far more than that screen.
+- So the forecast stands, with a first PS2 figure behind it, and it names the cause: the software renderer. The hardware renderer would take the drawing off the processor; it stays behind the context probe and the owner's yes.
+
+What the figures cannot say: the real factor for this emulator (an emulator leans on the caches harder than Half-Life does), what the HMI leaves over, heat, and anything about a game. They are of three scenes that need no game.
+
+**Memory, really held:** 293 to 340 MB for these scenes (the resident peak). A `MemoryLimit` has to stand well above that; the figure for games is still to come.
+
+**A saved place** weighs 50.7 MB as the emulator writes it, and 3.8 MB packed (gzip, fastest setting; measured on one of the BIOS screen). It would have to be kept packed on the head unit, where 390 MB is all there is.
 
 ## Phase 1 so far: what is built and where it ran
 
@@ -19,10 +50,18 @@ Everything in this table is **on the PC** (Ryzen 7 9800X3D, Windows 11, the Linu
 | The same two checks as root in an Alpine container | Pass. A game as root is refused (`will not run a game as root`) |
 | Without a BIOS: a timed run, and a game started the way the loader will | Both end with the emulator's own message (`Could not find any valid PS2 BIOS File in ...`) and exit code 3, no crash |
 | Every instruction in `ps2-core` read (`tools/check-elf.sh`) | No AVX, AVX2, AVX-512, FMA or BMI instruction in the file. 23 LZCNT instructions, all in the FLAC decoder, on a path it takes only when told the processor has LZCNT, which the frontend never tells it |
-| `loader/games/Pad_Test.elf`, built from `padtest/padtest.c` with the PS2SDK in a container | 218,420 bytes, the same bytes from two builds. **It compiles and links. It has never run**, on anything |
-| Tests (`npm test`, and `npm run test:node8` on Node 8.17) | 11 of 11 pass on both |
+| `loader/games/Pad_Test.elf`, built from `padtest/padtest.c` with the PS2SDK in a container | 218,676 bytes, the same bytes from two builds |
+| With the BIOS: the self-check (`--check --system DIR --game Pad_Test.elf`) | `ok ...: 120 frames in 274 ms, 106 pictures of 640x448` (the first of those frames are the console starting) |
+| With the BIOS: Pad Test played through the frontend's packets, at the console's pace | 59.9 pictures a second of 640 x 448; 192,192 bytes of sound a second (48000 Hz); a button lights its key and a tone comes back; the left stick moves its dot; L2 half pressed fills half its bar, fully pressed all of it. 10 to 11% of one processor over all threads, 284 MB held |
+| With the BIOS: a saved place | Written on request (50.7 MB) and when told to leave; the next start goes on from it |
+| With the BIOS: pictures into the renderer's frame file instead of the connection | The header is right, the picture number advances, the stick's dot is in the brightness plane; the file is gone when the program ends |
+| With the BIOS and no game: the BIOS's own start-up | Picture and its sound come through |
+| Where the owner keeps the BIOS | Nothing written: the file is linked into a scratch folder in `/tmp`, and the emulator's own small files (the console's settings) land there |
+| Tests (`npm test`, and `npm run test:node8` on Node 8.17) | 11 of 11 pass on both. With a BIOS named (`PS2_BIOS=<file>`), 15 of 15: the four more are the played ones above |
 
-What has **not** been done, because each needs a running game: a picture from the emulator, the frame file (`--frames`), sound, a gamepad packet reaching a game, a saved place, memory really held, any frame rate.
+**One fault was found by the first run, and it was in Pad Test, not in the emulator:** its tone never started, because the SDK's sound module counts half of its buffer as waiting before it has been given anything, and Pad Test waited for that to drain. Fixed, and the test now listens for the tone.
+
+What has **not** been done: any game; a second gamepad; changing discs; the kit showing the frame file (only the file itself was read back); two pads' worth of anything on real hardware.
 
 ### The levers the emulator has
 
@@ -79,12 +118,12 @@ Each step stops if it fails, and says so.
 | | Step | Where it stands |
 |---|---|---|
 | 1 | Pin LRPS2 as a submodule. Build `ps2-core` with zig as one static file for `x86_64-linux-musl`, `-march=silvermont`: `--version`, and a `--check` that needs no BIOS | **Done on the PC**, 2026-12-11 |
-| 2 | The frontend: ps1-idrive's `ps1_core.c` under this project's name, with a timed run that reports each thread's processor time a picture | **Written and built.** Only its paths without a game have run |
-| 3 | Pad Test for the PS2, from source in this repository (ps2sdk in a container): every button, both sticks, a tone, a frame counter | **Built, never run** |
-| 4 | With the BIOS: Pad Test, free homebrew that works the console harder, and the owner's games. For each, saved places in the scenes that count, made by `ps2-core` itself | **Waits for the BIOS dump and the folder of game dumps**, read where they are |
+| 2 | The frontend: ps1-idrive's `ps1_core.c` under this project's name, with a timed run that reports each thread's processor time a picture | **Done on the PC**: Pad Test played through it |
+| 3 | Pad Test for the PS2, from source in this repository (ps2sdk in a container): every button, both sticks, a tone, a frame counter | **Done on the PC**: runs in `ps2-core` with the BIOS |
+| 4 | With the BIOS: Pad Test, free homebrew that works the console harder, and the owner's games. For each, saved places in the scenes that count, made by `ps2-core` itself | Pad Test and the BIOS's own screen: **done on the PC**. Homebrew and games: **wait for the folder of game dumps** and a word on homebrew |
 | 5 | The same scenes in the official PCSX2 for Windows on this PC: is `ps2-core` as fast, and is its picture right | Waits for 4. PCSX2 was not found in the usual places on this PC; fetching it needs the owner's OK |
 | 6 | Play!, built without a window, with its renderer that draws nothing: its one thread's time a picture on the same games | Waits for the games |
-| 7 | The sweep (`tools/bench.js`, written; its settings are checked against the built emulator). Memory really held; the weight of a saved place | Waits for 4 |
+| 7 | The sweep (`tools/bench.js`). Memory really held; the weight of a saved place | **Done on the PC for the three scenes that need no game.** Games wait for 4 |
 | 8 | Report: a table of each game and setting with each thread's milliseconds a picture, and times 5.3 as the car's floor. Which games are already out, which are worth the car. Then stop | Waits for 7 |
 
 What the PC figures will be able to say: a floor. A game whose busiest thread needs more than 3.1 ms a picture here should not hold full speed on the car (16.7 ms, at the smallest factor measured between the two machines), and a setting that does not help here will not help there. What they cannot say: the real factor for an emulator, the HMI's share, heat.
@@ -115,12 +154,15 @@ Designed after Phase 1; this much is fixed by the brief and the rules.
 11. **Pad Test uses the console's own gamepad and sound modules** (`rom0:`) and the SDK's `audsrv`, as the SDK's samples do, and forces the 60 Hz picture on every console. It writes no memory card.
 12. **`.gitignore` lets one program file in:** `loader/games/Pad_Test.elf`. Every other `.elf` stays out.
 13. **`README.md`'s first paragraph and file table** were brought up to date. `CLAUDE.md` and `PROMPT.md` are untouched; CLAUDE.md is behind on three things (the 390 MB, ps1-idrive having run on the car, LRPS2's address).
+14. **The BIOS rule was changed at the owner's word** (2026-12-11): his BIOS files are his own dumps of consoles he had, kept in a folder on the PC, and which one is used is his to say. CLAUDE.md says so now, with the old wording beside it. Claude Code still never downloads one. For the PC measurements the SCPH-39001 one is used (USA, v1.60); the two SCPH-10000 ones are left alone.
+15. **The BIOS with no game is timed as a scene of its own** (`--bios-screen`), because it needs nothing but the BIOS and is the first real drawing load there is.
+16. **Pad Test shows the sound queue's size** beside "SOUND ON", so it can be seen on the car whether sound flows.
 
 ## Waiting on the owner
 
-**The one that blocks everything now:**
+**The one that the gate now waits on:**
 
-2. **The BIOS dump and the game dumps: where are they on this PC?** Give `tools/bench.js` the BIOS file and the folder; both are read where they are (the BIOS through a link in a scratch folder outside the repository, because the emulator writes beside it). Without them Phase 1 ends here.
+2. **The folder of game dumps: where is it on this PC?** The BIOS is there and works. Without a game the only scenes are Pad Test and the BIOS's own screen. `node tools/bench.js --bios FILE --games FOLDER` reads them where they are.
 
 The others of the brief's six:
 
@@ -147,8 +189,8 @@ New in Phase 1:
 ## Risks carried forward
 
 - **LRPS2 is a moving tree** that nobody vouches for on x86. Wrong pictures or a crash in a game would make its frame rates worth nothing. The PC comparison with the official PCSX2 is there to catch that before the car.
-- **Nothing of the frontend that needs a running game has run.** The picture path, sound, gamepad, saved places and the per-thread figures were written from the emulator's source and ps1-idrive's working frontend; the first run with a BIOS will find what is wrong in them.
-- **Pad Test has never run.** If the console's own modules do not behave as the SDK's samples expect in this emulator, it will show a line saying so, not a gamepad.
+- **No game has run.** Disc reading, changing discs, memory cards written by a game and the per-game fixes in the emulator's database have not been exercised; Pad Test and the BIOS's screen touch none of them.
+- **The drawing is the bottleneck in every scene timed so far**, and the software renderer is the only renderer this project may use before the owner's yes.
 - **A crash of a program the crash handler does not know restarts the head unit.** As in the siblings: the names in `crashNames`, `LimitCORE=1`, the program undumpable, fatal signals turned into a plain exit. New here: the emulator takes page faults on purpose, so the order of the handlers matters (RECON.md, section 4). Tested on the PC: a fault of the emulator's own is handed back, any other ends the program with exit code 111 and no core file. The emulator's handler covers four threads at most; whether that is enough under every setting is to be seen with a game.
 - **The emulator reserves gigabytes of address space** and takes its console memory from `/dev/shm`. Whether the head unit's kernel settings allow that as `nobody` is in the probe (the settings) and in the benchmark's second button (the fact).
 - **Three or four busy cores for ten minutes is new for this head unit.** Nothing longer than two minutes at half a core has been logged there.

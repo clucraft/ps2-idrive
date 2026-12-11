@@ -2,11 +2,11 @@
 
 An attempt to run PlayStation 2 games on the centre display of a BMW with iDrive 7 (the MGU head unit), for cars whose head unit is rooted and runs the [MGU Store](https://github.com/robertnisipeanu/mgu-store). The fourth of a family, after [nes-idrive](https://github.com/clucraft/nes-idrive), [snes-idrive](https://github.com/clucraft/snes-idrive) and [ps1-idrive](https://github.com/clucraft/ps1-idrive).
 
-> **No PlayStation 2 game has run yet, anywhere.** As of 2026-12-11 this repository holds the brief for the work, what was read before building, an emulator built as one program for the head unit's kind of processor (`ps2-core`: LRPS2 with a small frontend), a test program for the console (Pad Test), and the scripts that build, check and time them. On the PC the emulator starts, passes its checks that need no BIOS, and stops where it asks for one. Nothing has been timed, and nothing here has run on a car. [docs/STATUS.md](docs/STATUS.md) says exactly what ran where.
+> **No PlayStation 2 game has been timed yet, and nothing here has run on a car.** As of 2026-12-11 this repository holds the brief for the work, what was read before building, an emulator built as one program for the head unit's kind of processor (`ps2-core`: LRPS2 with a small frontend), a test program for the console (Pad Test), and the scripts that build, check and time them. On the PC, with the owner's BIOS, the emulator plays Pad Test with picture, sound and gamepad, and three scenes that need no game have been timed. [docs/STATUS.md](docs/STATUS.md) has the figures and says exactly what ran where.
 
 ## Will it work?
 
-Probably not at full speed. That is an estimate from published figures, not a measurement.
+Probably not at full speed. That is an estimate, not a measurement on the car. The first figures from the PC (2026-12-11) point the same way: the console's own start-up screen, with no game, already asks for about as much drawing as the head unit is estimated to manage with the software renderer. [docs/STATUS.md](docs/STATUS.md) has them.
 
 - PCSX2, the reference PS2 emulator, [asks for](https://pcsx2.net/docs/setup/requirements) a PassMark single-thread score of 1500 at the least, and about 1200 for some launch-era and 2D games.
 - The head unit's processor is an Intel Atom A3960: four cores at 1.9 GHz, turbo off, no AVX. PassMark does not list it. The same cores in the Atom x7-E3950 [score 727](https://www.cpubenchmark.net/compare/2893vs2886/Intel-Atom-x7-E3950-vs-Intel-Pentium-N4200).
@@ -24,7 +24,7 @@ So the work is set up to measure first. The first thing meant for the car is a s
 | [docs/STATUS.md](docs/STATUS.md) | Where the work stands, the plan, the decisions made, and what waits on the owner. |
 | `tools/probe/` | Read-only batches for the head unit that use only the ten allowed commands, and the check that proves it on a PC. None has been run on the car for this project. |
 | `core/` | The emulator's frontend (`ps2_core.c`) and the script that builds `loader/ps2-core` from it and from LRPS2 (`vendor/lrps2`, a submodule) with zig: `npm run build:core`, and `npm run check:core` to see that the committed file is what the source gives. |
-| `padtest/` | Pad Test, a PlayStation 2 program written for this project: every button, both sticks, a tone, a frame counter. `npm run build:padtest` builds `loader/games/Pad_Test.elf` with the PS2SDK in a container. It needs a BIOS to run, like every PS2 program, and has not run yet. |
+| `padtest/` | Pad Test, a PlayStation 2 program written for this project: every button, both sticks, a tone, a frame counter. `npm run build:padtest` builds `loader/games/Pad_Test.elf` with the PS2SDK in a container. It needs a BIOS to run, like every PS2 program. |
 | `tools/bench.js` | Timed runs of the emulator on the PC under every setting worth knowing: `node tools/bench.js --bios FILE --games FOLDER`. The BIOS and the games are read where they are. |
 | `tools/check-elf.sh` | Reads every instruction in `ps2-core` and fails if one is not on the head unit's processor. |
 | `test/` | `npm test`, and `npm run test:node8` for the Node the head unit has. No BIOS, game or car needed. |
