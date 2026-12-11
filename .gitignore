@@ -1,0 +1,38 @@
+node_modules/
+# toolchains (zig, Node 8), build outputs, the dev loader's library of games
+.cache/
+# what a probe of the car printed: it carries identifiers of that head unit
+out/
+# car packages contain BMW's SDK: never commit or publish them
+dist/
+*.mgu
+# games, BIOS files, memory cards and saved states are their owner's: none belong in git
+*.iso
+*.chd
+*.cso
+*.zso
+*.cue
+*.bin
+*.img
+*.mdf
+*.mds
+*.nrg
+*.gz
+*.zip
+*.7z
+*.elf
+*.rom0
+*.rom1
+*.rom2
+*.erom
+*.nvm
+*.mec
+*.ps2
+*.p2s
+*.state
+# (a test program built from this repository's own source is the one exception: add a "!" line for it then)
+# SSH keys and notes about the car
+id_rsa*
+connect.txt
+# this computer's settings for Claude Code
+.claude/
