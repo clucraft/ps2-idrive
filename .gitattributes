@@ -13,3 +13,6 @@
 *.md        text
 *.png       binary
 *.tgz       binary
+# built programs: bytes, never text
+loader/ps2-core binary
+*.elf       binary

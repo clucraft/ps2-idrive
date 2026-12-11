@@ -1,0 +1,169 @@
+'use strict';
+/** bench.js - timed runs of ps2-core on this computer: every game given, under every setting worth knowing.
+ *
+ *   node tools/bench.js --bios FILE [--games DIR-or-FILE]... [--frames 1800] [--skip 600] [--cpus 0,2,4,6]
+ *                       [--only baseline,mtvu] [--slow]
+ *   node tools/bench.js --list        the settings, and whether the emulator knows each of them
+ *
+ * --bios   the owner's BIOS dump. It is never copied: a link to it is put into a scratch folder outside the
+ *          repository, because the emulator writes beside its BIOS (the console's settings) and beside its games'
+ *          saves (memory cards). The scratch folder is removed at the end.
+ * --games  folders or files, read where they are. Pad Test (loader/games/Pad_Test.elf) always runs first.
+ * --skip   frames run before the clock starts (the console's start-up); --frames, the frames timed.
+ * --cpus   the processors the emulator may use, as taskset takes them. The head unit has four slow ones and its
+ *          own software keeps about one and a half of them busy.
+ * --slow   also the settings that are only there to show how slow they are (the interpreter).
+ *
+ * Prints a table, and writes every run's full line to out/bench-<time>.jsonl (out/ is not in git).
+ * EVERY FIGURE THIS PRINTS IS OF THIS COMPUTER. It says nothing about the head unit beyond which settings help
+ * and by how much they help here.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const core = require('./core');
+
+const ROOT = core.ROOT;
+const PAD_TEST = path.join(ROOT, 'loader', 'games', 'Pad_Test.elf');
+const GAME = /\.(iso|chd|cso|zso|elf|cue|gz)$/i;
+
+/* The levers PROMPT.md names, as LRPS2 29d310e spells them. Frame skipping is not among them: this core has no
+ * such option. */
+const SETTINGS = [
+    { name: 'baseline', vars: {}, what: 'software renderer, 2 renderer threads, everything else as the core ships it' },
+    { name: 'renderer 0 threads', vars: { pcsx2_sw_renderer_threads: '0' } },
+    { name: 'renderer 1 thread', vars: { pcsx2_sw_renderer_threads: '1' } },
+    { name: 'renderer 3 threads', vars: { pcsx2_sw_renderer_threads: '3' } },
+    { name: 'mtvu', vars: { pcsx2_mtvu: 'enabled' }, what: 'the second vector unit on a thread of its own' },
+    { name: 'no instant vu1', vars: { pcsx2_instant_vu1: 'disabled' } },
+    { name: 'ee 75%', vars: { pcsx2_ee_cycle_rate: '75% (Underclock)' }, what: 'a slower clock for the console\'s processor' },
+    { name: 'ee 60%', vars: { pcsx2_ee_cycle_rate: '60% (Underclock)' } },
+    { name: 'ee 50%', vars: { pcsx2_ee_cycle_rate: '50% (Underclock)' } },
+    { name: 'skip mild', vars: { pcsx2_ee_cycle_skip: 'Mild Underclock' }, what: 'cycle skipping' },
+    { name: 'skip moderate', vars: { pcsx2_ee_cycle_skip: 'Moderate Underclock' } },
+    { name: 'skip maximum', vars: { pcsx2_ee_cycle_skip: 'Maximum Underclock' } },
+    { name: 'hle', vars: { pcsx2_hle_emulation: 'enabled' }, what: 'the second processor\'s modules done by the host where the core can' },
+    { name: 'fast cdvd', vars: { pcsx2_fastcdvd: 'enabled' } },
+    { name: 'loose fpu', vars: { pcsx2_ee_accurate_fpu: 'disabled' } },
+    { name: 'no fastmem', vars: { pcsx2_fastmem: 'disabled' }, what: 'what it costs if the head unit cannot give the 4 GB of addresses' },
+    { name: 'all the cheap ones', vars: { pcsx2_mtvu: 'enabled', pcsx2_ee_cycle_rate: '60% (Underclock)', pcsx2_ee_cycle_skip: 'Moderate Underclock',
+        pcsx2_hle_emulation: 'enabled', pcsx2_fastcdvd: 'enabled' } },
+    { name: 'interpreter', vars: { pcsx2_ee_cpu: 'Interpreter' }, slow: true, what: 'no recompiler for the console\'s processor' }
+];
+
+/** what `ps2-core --options` prints: key, default, values separated by "|" (tabs between) */
+function options() {
+    const r = core.ask(['--options'], 60000);
+    const known = {};
+    if (!r.ok) throw new Error('ps2-core --options: ' + (r.err || 'exit ' + r.status));
+    r.out.split('\n').forEach((l) => {
+        const f = l.split('\t');
+        if (f.length >= 3) known[f[0]] = { def: f[1], values: f[2].split('|') };
+    });
+    return known;
+}
+
+/** the settings the emulator does not know, as "name: key=value" */
+function unknown(known) {
+    const bad = [];
+    SETTINGS.forEach((s) => Object.keys(s.vars).forEach((k) => {
+        if (!known[k] || known[k].values.indexOf(s.vars[k]) < 0) bad.push(s.name + ': ' + k + '=' + s.vars[k]);
+    }));
+    return bad;
+}
+
+function games(given) {
+    const list = [];
+    const add = (f) => { if (list.indexOf(f) < 0) list.push(f); };
+    if (fs.existsSync(PAD_TEST)) add(PAD_TEST);
+    given.forEach((g) => {
+        const st = fs.statSync(g);
+        if (!st.isDirectory()) { add(path.resolve(g)); return; }
+        fs.readdirSync(g).sort().forEach((n) => { if (GAME.test(n)) add(path.join(path.resolve(g), n)); });
+    });
+    return list;
+}
+
+/** run a command where ps2-core runs (WSL on Windows) */
+function sh(script) {
+    const r = process.platform === 'win32' ? spawnSync('wsl.exe', ['-e', 'sh', '-c', script], { encoding: 'utf8', windowsHide: true })
+        : spawnSync('sh', ['-c', script], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(script + ': ' + String(r.stderr || '').trim());
+    return String(r.stdout || '').trim();
+}
+const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+
+/** one run: the line ps2-core prints, as an object */
+function run(scratch, game, setting, o) {
+    const saves = scratch + '/saves';
+    sh('rm -rf ' + q(saves) + ' && mkdir -p ' + q(saves));        // a fresh memory card every time
+    const args = ['--bench', String(o.frames), '--skip', String(o.skip), '--system', scratch, '--saves', saves, '--game', { path: game }];
+    Object.keys(setting.vars).forEach((k) => args.push('--var', k + '=' + setting.vars[k]));
+    const r = core.ask(args, o.timeout, { cpus: o.cpus });
+    const line = r.out.split('\n').filter((l) => l[0] === '{').pop();
+    let j = null;
+    try { j = line ? JSON.parse(line) : null; } catch (e) { j = null; }
+    if (!j) j = { ok: false, error: r.status === null ? 'not done after ' + Math.round(o.timeout / 60000) + ' minutes' : 'exit ' + r.status + ': ' + r.err.split('\n').pop() };
+    return j;
+}
+
+function main(argv) {
+    const o = { frames: 1800, skip: 600, cpus: '', bios: '', games: [], only: null, slow: false, timeout: 15 * 60000 };
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i], v = argv[i + 1];
+        if (a === '--list') o.list = true;
+        else if (a === '--slow') o.slow = true;
+        else if (a === '--bios') { o.bios = v; i++; }
+        else if (a === '--games') { o.games.push(v); i++; }
+        else if (a === '--frames') { o.frames = Number(v); i++; }
+        else if (a === '--skip') { o.skip = Number(v); i++; }
+        else if (a === '--cpus') { o.cpus = v; i++; }
+        else if (a === '--only') { o.only = v.split(','); i++; }
+        else { console.error('bench: do not know ' + a + ' (the top of tools/bench.js says what there is)'); return 2; }
+    }
+    if (!core.canRun()) { console.error('bench: loader/ps2-core is a program for x86-64 Linux and this computer cannot run it (Linux, or Windows with WSL)'); return 1; }
+    const bad = unknown(options());
+    if (o.list) {
+        SETTINGS.forEach((s) => console.log((s.name + '                    ').slice(0, 20) + Object.keys(s.vars).map((k) => k + '=' + s.vars[k]).join(', ') + (s.what ? '   (' + s.what + ')' : '')));
+        console.log(bad.length ? 'NOT KNOWN TO THIS ps2-core: ' + bad.join('; ') : 'ps2-core knows every one of them.');
+        return bad.length ? 1 : 0;
+    }
+    if (bad.length) { console.error('bench: this ps2-core does not know: ' + bad.join('; ')); return 1; }
+    if (!o.bios || !fs.existsSync(o.bios)) { console.error('bench: --bios FILE, the BIOS dump of your own console (it is linked, never copied)'); return 2; }
+
+    const settings = SETTINGS.filter((s) => (o.only ? o.only.indexOf(s.name) >= 0 : o.slow || !s.slow));
+    const list = games(o.games);
+    const scratch = sh('mktemp -d /tmp/ps2-bench.XXXXXX');
+    const cpu = sh('grep -m1 "model name" /proc/cpuinfo | cut -d: -f2').trim();
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const outFile = path.join(ROOT, 'out', 'bench-' + stamp + '.jsonl');
+    fs.mkdirSync(path.dirname(outFile), { recursive: true });
+    let failed = 0;
+    try {
+        sh('mkdir -p ' + q(scratch + '/pcsx2/bios') + ' && ln -s ' + q(core.seen(path.resolve(o.bios))) + ' ' + q(scratch + '/pcsx2/bios/' + path.basename(o.bios)));
+        console.log('On THIS COMPUTER (' + cpu + (o.cpus ? ', processors ' + o.cpus : ', every processor') + '), not the head unit. '
+            + o.frames + ' frames timed after ' + o.skip + ' of start-up.\n');
+        console.log('| game | setting | frames a second | of the console\'s own | processor time a frame, all threads | busiest thread | memory at most |');
+        console.log('|---|---|---:|---:|---:|---:|---:|');
+        list.forEach((game) => settings.forEach((s) => {
+            const j = run(scratch, game, s, o);
+            j.game = path.basename(game); j.setting = s.name; j.vars = s.vars; j.cpus = o.cpus || 'all'; j.host = cpu;
+            fs.appendFileSync(outFile, JSON.stringify(j) + '\n');
+            if (!j.ok) { failed++; console.log('| ' + j.game + ' | ' + s.name + ' | ' + String(j.error).slice(0, 80) + ' | | | | |'); return; }
+            const top = (j.threads || []).reduce((m, t) => Math.max(m, t.ms_frame), 0);
+            console.log('| ' + j.game + ' | ' + s.name + ' | ' + j.fps.toFixed(1) + ' | ' + (j.console_fps ? Math.round(100 * j.fps / j.console_fps) + ' %' : '?')
+                + ' | ' + j.cpu_ms_frame.toFixed(2) + ' ms | ' + top.toFixed(2) + ' ms | ' + Math.round(j.peak_kb / 1024) + ' MB |');
+        }));
+    } finally {
+        if (/^\/tmp\/ps2-bench\.[A-Za-z0-9]{6}$/.test(scratch)) sh('rm -rf ' + q(scratch));
+    }
+    console.log('\nEvery run in full: ' + path.relative(ROOT, outFile));
+    return failed ? 1 : 0;
+}
+
+module.exports = { SETTINGS, options, unknown, games };
+
+if (require.main === module) {
+    try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error('bench: ' + e.message); process.exitCode = 1; }
+}

@@ -1,0 +1,3 @@
+[submodule "vendor/lrps2"]
+	path = vendor/lrps2
+	url = https://github.com/libretro/parallel-ps2

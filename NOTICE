@@ -1,0 +1,66 @@
+PS2 for iDrive 7 - what is whose, and under which licence
+
+This repository is not an app yet. It holds what is needed to find out whether a PlayStation 2 emulator is fast
+enough on the head unit: an emulator built as one program, a test program for the console, and the scripts that
+build, check and time them. Two of those are committed as built files, and they are under different licences.
+
+1. What was written for this project                                    MIT: the file LICENSE
+
+   Everything that is not named below: core/ps2_core.c (the frontend), core/cpu_model.c, core/mgvf.h,
+   core/build.js, tools/, test/, padtest/padtest.c, docs/. Much of it comes from this project's predecessors by
+   the same author, under the same licence: ps1-idrive (https://github.com/clucraft/ps1-idrive: core/ps1_core.c,
+   core/build.js, padtest/padtest.c, tools/node8.js) and halflife-idrive
+   (https://github.com/clucraft/halflife-idrive: the probe's scripts in tools/probe/).
+
+   core/mgvf.h describes the frame file of the MGU Store's renderer (https://github.com/robertnisipeanu/mgu-store,
+   native/mgu-render/src/proto.h). It was written from that description, not copied.
+
+2. loader/ps2-core, the emulator                 GNU General Public License, version 3 or (at your option) any
+                                                 later version: loader/COPYING.GPL-3
+
+   It is LRPS2 ("ParaLLEl PS2", https://github.com/libretro/parallel-ps2, commit 29d310e2), a PCSX2 made into a
+   libretro core, built as one program together with this project's frontend. Only its software renderer is
+   built in. That is the licence the parts below allow together, and the one LRPS2 itself is passed on under
+   (COPYING.GPLv3 at its top):
+
+       PCSX2, by the PCSX2 Dev Team, as LRPS2 carries it       LGPL-3.0-or-later in most files' own notices
+                                                               (loader/COPYING.LGPL-3), GPL-2.0-or-later in a few
+                                                               (pcsx2/Mdec.c)
+       the USB part (pcsx2/USB/libretro-usb, from QEMU)        GPL-2.0-or-later and MIT       loader/COPYING.GPL-2
+       the EyeToy part (pcsx2/USB/usb-eyetoy)                  GPL-3.0-or-later; jo_mpeg in it is public domain
+       LRPS2's own files (the C rewrite, libretro/main.c)      under LRPS2's licence, GPL-3.0-or-later; many
+                                                               carry no notice of their own
+       libretro-common                                         MIT; its FLAC decoder (rflac) is public domain
+       the PCSX2 game database (bin/resources/GameIndex.yaml), which the build puts into the program
+       musl, the C library it is linked with                   MIT
+       libc++, libc++abi, libunwind and compiler-rt of LLVM,   Apache-2.0 with the LLVM exception
+       which zig links in
+
+   Their notices are in their source files. The complete source of the program is this repository at the commit
+   the file was built from: core/ (the frontend and core/build.js, the script that builds it) and the submodule
+   vendor/lrps2 (LRPS2 and everything it carries, unchanged). "node core/build.js" builds the same file with zig
+   0.14.1; "node core/build.js --check" says whether loader/ps2-core is that file.
+
+3. loader/games/Pad_Test.elf, the test program
+
+   Its source, padtest/padtest.c, is this project's and MIT. Like every PlayStation 2 program it is linked with
+   a development kit, and here that is the free one. These are inside the built file:
+
+       PS2SDK (https://github.com/ps2dev/ps2sdk): its start-up code, libkernel, libcglue, libpad, libaudsrv,
+       libpatches, and the module audsrv.irx                  Academic Free License 2.0    loader/LICENSE.AFL-2.0
+       gsKit (https://github.com/ps2dev/gsKit, commit 8ef73d0)   Academic Free License 2.0  loader/LICENSE.AFL-2.0
+       newlib, the C library                                  BSD-style licences of its authors
+       libgcc                                                 GPL-3.0-or-later with the GCC Runtime Library
+                                                              Exception, which lets it be linked into a program
+                                                              under any licence
+
+   It is built in the ps2dev project's container, named by its digest in tools/build-padtest.js;
+   "node tools/build-padtest.js --check" says whether the committed file is what the source gives.
+   It contains nothing of Sony's. It asks the console it runs on for three modules that are in every console's
+   ROM (rom0:SIO2MAN, rom0:PADMAN, rom0:LIBSD); they are not in this repository.
+
+What is not here, and may not be added: any game, and any console BIOS. A BIOS is its owner's, dumped from his own
+console; the emulator finds no BIOS in this repository and runs nothing without one.
+
+"PlayStation" is a trademark of Sony Interactive Entertainment; BMW and iDrive are trademarks of BMW AG. This
+project is affiliated with neither.

@@ -30,7 +30,8 @@ dist/
 *.ps2
 *.p2s
 *.state
-# (a test program built from this repository's own source is the one exception: add a "!" line for it then)
+# (the one exception: Pad Test, the test program built from this repository's own source, padtest/)
+!loader/games/Pad_Test.elf
 # SSH keys and notes about the car
 id_rsa*
 connect.txt

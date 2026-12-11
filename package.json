@@ -1,0 +1,16 @@
+{
+  "name": "ps2-idrive",
+  "version": "0.0.1",
+  "description": "PlayStation 2 on the BMW iDrive 7 (MGU) head unit: first the question whether it is fast enough. An emulator (LRPS2) built as a program of its own, a test program, and what measures them.",
+  "private": true,
+  "license": "SEE LICENSE IN NOTICE",
+  "scripts": {
+    "test": "node test/run.js",
+    "test:node8": "node tools/node8.js test/run.js",
+    "build:core": "node core/build.js",
+    "check:core": "node core/build.js --check",
+    "build:padtest": "node tools/build-padtest.js",
+    "check:padtest": "node tools/build-padtest.js --check",
+    "bench": "node tools/bench.js"
+  }
+}

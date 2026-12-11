@@ -2,7 +2,7 @@
 
 An attempt to run PlayStation 2 games on the centre display of a BMW with iDrive 7 (the MGU head unit), for cars whose head unit is rooted and runs the [MGU Store](https://github.com/robertnisipeanu/mgu-store). The fourth of a family, after [nes-idrive](https://github.com/clucraft/nes-idrive), [snes-idrive](https://github.com/clucraft/snes-idrive) and [ps1-idrive](https://github.com/clucraft/ps1-idrive).
 
-> **Nothing is built yet.** This repository holds the brief for the work, written on 2026-12-10, what was read before building (2026-12-11), and no code but three read-only probe scripts. Nothing here has run on a car, and no emulator has run anywhere.
+> **No PlayStation 2 game has run yet, anywhere.** As of 2026-12-11 this repository holds the brief for the work, what was read before building, an emulator built as one program for the head unit's kind of processor (`ps2-core`: LRPS2 with a small frontend), a test program for the console (Pad Test), and the scripts that build, check and time them. On the PC the emulator starts, passes its checks that need no BIOS, and stops where it asks for one. Nothing has been timed, and nothing here has run on a car. [docs/STATUS.md](docs/STATUS.md) says exactly what ran where.
 
 ## Will it work?
 
@@ -23,6 +23,12 @@ So the work is set up to measure first. The first thing meant for the car is a s
 | [docs/RECON.md](docs/RECON.md) | What was read before anything was built: the sibling projects, the Store's rules, three emulators at pinned commits. Every fact is marked with where it comes from. |
 | [docs/STATUS.md](docs/STATUS.md) | Where the work stands, the plan, the decisions made, and what waits on the owner. |
 | `tools/probe/` | Read-only batches for the head unit that use only the ten allowed commands, and the check that proves it on a PC. None has been run on the car for this project. |
+| `core/` | The emulator's frontend (`ps2_core.c`) and the script that builds `loader/ps2-core` from it and from LRPS2 (`vendor/lrps2`, a submodule) with zig: `npm run build:core`, and `npm run check:core` to see that the committed file is what the source gives. |
+| `padtest/` | Pad Test, a PlayStation 2 program written for this project: every button, both sticks, a tone, a frame counter. `npm run build:padtest` builds `loader/games/Pad_Test.elf` with the PS2SDK in a container. It needs a BIOS to run, like every PS2 program, and has not run yet. |
+| `tools/bench.js` | Timed runs of the emulator on the PC under every setting worth knowing: `node tools/bench.js --bios FILE --games FOLDER`. The BIOS and the games are read where they are. |
+| `tools/check-elf.sh` | Reads every instruction in `ps2-core` and fails if one is not on the head unit's processor. |
+| `test/` | `npm test`, and `npm run test:node8` for the Node the head unit has. No BIOS, game or car needed. |
+| [NOTICE](NOTICE) | What is whose, and under which licence. The emulator is GPL-3.0-or-later; this project's own code is MIT. |
 | `.gitignore` | Keeps games, BIOS files, memory cards and probe output out of git. |
 
 ## Starting the work
@@ -34,7 +40,7 @@ git clone https://github.com/clucraft/nes-idrive.git
 git clone https://github.com/clucraft/snes-idrive.git
 git clone --recurse-submodules https://github.com/clucraft/ps1-idrive.git
 git clone https://github.com/clucraft/halflife-idrive.git
-git clone https://github.com/clucraft/ps2-idrive.git
+git clone --recurse-submodules https://github.com/clucraft/ps2-idrive.git
 cd ps2-idrive
 claude
 ```
