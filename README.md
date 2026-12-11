@@ -2,7 +2,7 @@
 
 An attempt to run PlayStation 2 games on the centre display of a BMW with iDrive 7 (the MGU head unit), for cars whose head unit is rooted and runs the [MGU Store](https://github.com/robertnisipeanu/mgu-store). The fourth of a family, after [nes-idrive](https://github.com/clucraft/nes-idrive), [snes-idrive](https://github.com/clucraft/snes-idrive) and [ps1-idrive](https://github.com/clucraft/ps1-idrive).
 
-> **Nothing is built yet.** This repository holds the brief for the work, written on 2026-12-10, and no code. Nothing here has run on a PC or on a car.
+> **Nothing is built yet.** This repository holds the brief for the work, written on 2026-12-10, what was read before building (2026-12-11), and no code but three read-only probe scripts. Nothing here has run on a car, and no emulator has run anywhere.
 
 ## Will it work?
 
@@ -20,6 +20,9 @@ So the work is set up to measure first. The first thing meant for the car is a s
 |---|---|
 | [PROMPT.md](PROMPT.md) | The kickoff prompt for Claude Code: the goal, what the sibling projects already provide, what a PS2 changes, the benchmark gate, and what the finished app should do (games from a USB stick or a phone, Xbox and PS5 pads on a cable, picture, sound, saves). |
 | [CLAUDE.md](CLAUDE.md) | Standing notes Claude Code loads by itself in this repository: the rules for working on the car, what is known about the head unit and where each fact comes from, where things are in the sibling repositories, and the conventions they share. |
+| [docs/RECON.md](docs/RECON.md) | What was read before anything was built: the sibling projects, the Store's rules, three emulators at pinned commits. Every fact is marked with where it comes from. |
+| [docs/STATUS.md](docs/STATUS.md) | Where the work stands, the plan, the decisions made, and what waits on the owner. |
+| `tools/probe/` | Read-only batches for the head unit that use only the ten allowed commands, and the check that proves it on a PC. None has been run on the car for this project. |
 | `.gitignore` | Keeps games, BIOS files, memory cards and probe output out of git. |
 
 ## Starting the work

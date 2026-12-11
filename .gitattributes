@@ -1,0 +1,15 @@
+# Unix line endings in the working tree on every OS: the app is built on the head unit
+* text=auto eol=lf
+# Shell scripts are piped to the head unit's shell: keep them LF on Windows too.
+*.sh        text eol=lf
+*.service   text eol=lf
+*.socket    text eol=lf
+*.json      text eol=lf
+*.js        text eol=lf
+*.c         text eol=lf
+*.h         text eol=lf
+*.go        text eol=lf
+*.patch     text eol=lf
+*.md        text
+*.png       binary
+*.tgz       binary
