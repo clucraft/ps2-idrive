@@ -153,7 +153,7 @@ Designed after Phase 1; this much is fixed by the brief and the rules.
 10. **Memory cards are the emulator's own files** in the folder given as `--saves`; the frontend does not handle them as ps1-idrive's does. Keeping them packed (question 9 below) would be the loader's job.
 11. **Pad Test uses the console's own gamepad and sound modules** (`rom0:`) and the SDK's `audsrv`, as the SDK's samples do, and forces the 60 Hz picture on every console. It writes no memory card.
 12. **`.gitignore` lets one program file in:** `loader/games/Pad_Test.elf`. Every other `.elf` stays out.
-13. **`README.md`'s first paragraph and file table** were brought up to date. `CLAUDE.md` and `PROMPT.md` are untouched; CLAUDE.md is behind on three things (the 390 MB, ps1-idrive having run on the car, LRPS2's address).
+13. **`README.md`'s first paragraph and file table** were brought up to date. `PROMPT.md` is untouched. `CLAUDE.md` was changed in one place only, the BIOS rule (14), and is still behind on three things (the 390 MB, ps1-idrive having run on the car, LRPS2's address).
 14. **The BIOS rule was changed at the owner's word** (2026-12-11): his BIOS files are his own dumps of consoles he had, kept in a folder on the PC, and which one is used is his to say. CLAUDE.md says so now, with the old wording beside it. Claude Code still never downloads one. For the PC measurements the SCPH-39001 one is used (USA, v1.60); the two SCPH-10000 ones are left alone.
 15. **The BIOS with no game is timed as a scene of its own** (`--bios-screen`), because it needs nothing but the BIOS and is the first real drawing load there is.
 16. **Pad Test shows the sound queue's size** beside "SOUND ON", so it can be seen on the car whether sound flows.
