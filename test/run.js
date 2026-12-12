@@ -51,6 +51,19 @@ else {
         assert(!names.some((f) => /vulkan|glad|GSDeviceOGL/i.test(f)), 'a hardware renderer\'s file is in the list');
         assert(p.sources.filter((s) => s.lang === 'c++').length <= 2, 'more C++ than there was');
     });
+    check('build: the trial with a GPU cannot become the file the Store installs, and the frontend has it switched off', () => {
+        const r = spawnSync(process.execPath, [path.join(ROOT, 'core/build.js'), '--gl'], { encoding: 'utf8' });
+        assert(r.status === 1 && /--gl is a trial/.test(r.stderr), 'exit ' + r.status + ' ' + r.stderr);
+        const c = spawnSync(process.execPath, [path.join(ROOT, 'core/build.js'), '--gl', '--check'], { encoding: 'utf8' });
+        assert(c.status === 1 && /--gl is a trial/.test(c.stderr), 'exit ' + c.status + ' ' + c.stderr);
+        // every line of the frontend that touches the GPU stands between #ifdef PS2_CORE_GL and its #endif
+        let inside = 0;
+        fs.readFileSync(path.join(ROOT, 'core/ps2_core.c'), 'utf8').split('\n').forEach((l, i) => {
+            if (/^#ifdef PS2_CORE_GL/.test(l)) inside++;
+            else if (inside && /^#(else|endif)/.test(l)) inside--;
+            else if (!inside && !/^\s*(\/\*|\*)/.test(l)) assert(!/\bgl_[a-z]+\(|\bg_[A-Z][A-Za-z]+\(|gl_trial\.h/.test(l), 'line ' + (i + 1) + ' reaches the GPU outside the switch: ' + l.trim());
+        });
+    });
     check('build: nothing in the program may choose code the head unit\'s processor has not', () => {
         const p = build.plan(), by = {};
         p.sources.forEach((s) => { by[s.src] = s.flags.join(' '); });
@@ -131,6 +144,8 @@ check('scenes: every recipe in tools/scenes can be read, its scripts are sound, 
     files.forEach((n) => {
         const r = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
         assert(/^[a-z0-9-]+$/.test(r.name) && r.title && r.about && r.steps.length && r.scenes.length, n);
+        // a game may take its chance from the console's clock: without a fixed one, the same presses end elsewhere
+        assert(Number.isInteger(r.clock) && r.clock > 946684800 && r.clock < 4102444800, n + ': a recipe says what time the console\'s clock shows at the start');
         const kept = {};
         r.steps.forEach((st) => {
             assert(st.frames > 0, n);
@@ -177,6 +192,9 @@ else {
                 const r = core.ask(['--bench', '1', '--system', { path: tmp }, '--pad', bad], 30000);
                 assert(r.status === 64 && /--pad/.test(r.err), bad + ': exit ' + r.status + ' ' + r.err);
             });
+            // and a clock with no time given
+            const r = core.ask(['--bench', '1', '--system', { path: tmp }, '--clock'], 30000);
+            assert.strictEqual(r.status, 64, 'exit ' + r.status + ' ' + r.err);
             assert.deepStrictEqual(fs.readdirSync(tmp), []);
         });
         check('emulator (' + how + '): without a BIOS a timed run and a game both end with a plain message, not a crash', () => {
@@ -316,7 +334,7 @@ async function played() {
             const out = fs.mkdtempSync(path.join(os.tmpdir(), 'ps2-scene-'));
             const at = path.join(out, 'held.state'), on = path.join(out, 'let-go.state');
             try {
-                let j = scene.play({ bios, game: game.path, frames: 900, pad: '600:cross', to: at });
+                let j = scene.play({ bios, game: game.path, frames: 900, pad: '600:cross', to: at, clock: 1100000000 });
                 assert(j.ok && j.resumed === false && j.skipped === 900, JSON.stringify(j));
                 let p = picture(fs.readFileSync(j.png));
                 assert.deepStrictEqual([p.w, p.h], [640, 448]);

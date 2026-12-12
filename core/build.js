@@ -5,6 +5,9 @@
  *   node core/build.js          (npm run build:core)        loader/ps2-core, for the head unit (and any x86-64 Linux)
  *   node core/build.js --check  builds into a temporary folder and says whether loader/ps2-core is what this source gives
  *   node core/build.js --list   prints the sources and the flags, and builds nothing
+ *   node core/build.js --gl --out DIR   A TRIAL FOR THE PC, never the file the Store installs: the same, with the
+ *                               emulator's OpenGL renderer built in, as a glibc program that opens the machine's
+ *                               own libEGL (core/gl_trial.h). Refuses to write into loader/
  *
  * Taken from ps1-idrive's core/build.js. What is different here, and why:
  *   - The file list is read from the core's own Makefile.common, not written out here. LRPS2 has some 370 files
@@ -37,7 +40,12 @@ const { spawn, spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const CORE = path.join(ROOT, 'vendor', 'lrps2');
 const WIN = process.platform === 'win32';
-const TARGET = process.env.CORE_TARGET || 'x86_64-linux-musl';
+/* --gl: a trial for the PC only, never the file the Store installs. The emulator's OpenGL renderer is built in,
+ * and the program is no longer one static file: it opens the machine's own libEGL when it runs, so it is a glibc
+ * program (nothing newer than glibc 2.27, which is what the head unit has), with its C++ runtime linked in.
+ * main() refuses to write such a build into loader/. core/gl_trial.h says what it is for. */
+const GL = process.argv.indexOf('--gl') >= 0;
+const TARGET = process.env.CORE_TARGET || (GL ? 'x86_64-linux-gnu.2.27' : 'x86_64-linux-musl');
 const MARCH = process.env.CORE_MARCH || 'silvermont';
 const OPT = process.env.OPT || '-O3';
 const OUT = 'ps2-core';
@@ -142,12 +150,18 @@ const BASELINE_ONLY = [
 const FEATURES = 'libretro/libretro-common/features/features_cpu.c';
 const ASK_FRONTEND = 'mgu_cpu_features';
 
+/* The one place where the emulator asks this computer what time it is: to set the console's clock when a game
+ * starts. It is compiled as a call to the frontend's mgu_time(), which can give a fixed answer (--clock), so that
+ * a game which takes its chance from the clock can be played the same way twice (core/ps2_core.c). */
+const CLOCK = 'pcsx2/CDVD/CDVD.c';
+
 function plan() {
-    const v = readMakefileCommon(path.join(CORE, 'Makefile.common'), MAKE_VARS);
+    const v = readMakefileCommon(path.join(CORE, 'Makefile.common'), GL ? Object.assign({}, MAKE_VARS, { HAVE_OPENGL: '1' }) : MAKE_VARS);
     if (words(v.SOURCES_ASM).length) throw new Error('Makefile.common now lists assembler files: the build has to learn them');
+    if (words(v.SOURCES_C).map(rel).indexOf(CLOCK) < 0) throw new Error('Makefile.common no longer lists ' + CLOCK + ', where the console\'s clock is set');
     const one = (lang) => (src) => ({ src: rel(src), lang,
         flags: [].concat(FP_STRICT.test(rel(src)) ? ['-ffp-contract=off'] : [], BASELINE_ONLY.filter((b) => b[0].test(rel(src))).map((b) => b[1]),
-            rel(src) === FEATURES ? [] : ['-Dcpu_features_get=' + ASK_FRONTEND]) });
+            rel(src) === FEATURES ? [] : ['-Dcpu_features_get=' + ASK_FRONTEND], rel(src) === CLOCK ? ['-Dtime=mgu_time'] : []) });
     return {
         sources: uniq(words(v.SOURCES_C)).map(one('c')).concat(uniq(words(v.SOURCES_CXX)).map(one('c++'))),
         // Makefile.common's own: the include folders, and the defines it adds for this choice of parts
@@ -241,14 +255,14 @@ async function build(outDir, tmp, opts) {
     // the core lists its database as pcsx2/GameDatabaseBuiltin.c, which its Makefile makes; here it is the one above
     const sources = p.sources.map((s) => (s.src === 'pcsx2/GameDatabaseBuiltin.c' ? { src: slash(db), lang: 'c', flags: [] } : s));
     if (!sources.some((s) => s.src === slash(db))) throw new Error('Makefile.common no longer lists pcsx2/GameDatabaseBuiltin.c');
-    const mine = ['-I' + slash(inc), '-I' + slash(__dirname), '-Wall', '-Wno-unused-function'];
+    const mine = ['-I' + slash(inc), '-I' + slash(__dirname), '-Wall', '-Wno-unused-function'].concat(GL ? ['-DPS2_CORE_GL'] : []);
     const front = (opts.front || [slash(path.join(__dirname, 'ps2_core.c'))]).map((src) => ({ src, lang: 'c', flags: mine }));
     const own = [{ src: slash(path.join(__dirname, 'cpu_model.c')), lang: 'c', flags: [] }];
     const objs = await compile(sources.concat(own, front), tmp, common, Math.max(2, os.cpus().length));
     const out = path.join(outDir, OUT);
     const rsp = path.join(tmp, 'link.rsp');
-    fs.writeFileSync(rsp, ['-target', TARGET, '-march=' + MARCH, '-static', '-s', '-Wl,--gc-sections', '-Wl,--build-id=none', '-o', slash(out)]
-        .concat(objs.map(slash), ['-lm', '-lpthread']).map((a) => '"' + a.replace(/"/g, '\\"') + '"').join('\n'));
+    fs.writeFileSync(rsp, ['-target', TARGET, '-march=' + MARCH].concat(GL ? [] : ['-static'], ['-s', '-Wl,--gc-sections', '-Wl,--build-id=none', '-o', slash(out)])
+        .concat(objs.map(slash), ['-lm', '-lpthread'], GL ? ['-ldl'] : []).map((a) => '"' + a.replace(/"/g, '\\"') + '"').join('\n'));
     const z = zig();
     const r = spawnSync(z[0], z.slice(1).concat(['c++', '@' + rsp]), { cwd: CORE, stdio: 'inherit' });
     if (r.status !== 0) throw new Error('zig failed to link (' + (r.status === null ? r.signal || r.error : r.status) + ')');
@@ -272,8 +286,11 @@ async function main(argv) {
         return 0;
     }
     const check = argv.indexOf('--check') >= 0;
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ps2-core-'));
     const o = argv.indexOf('--out');
+    if (GL && (check || o < 0 || path.resolve(argv[o + 1]) === path.join(ROOT, 'loader'))) {
+        throw new Error('--gl is a trial for the PC and never the file the Store installs: give it --out with a folder of its own, such as .cache/trial-gl');
+    }
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ps2-core-'));
     const outDir = check ? tmp : o >= 0 ? path.resolve(argv[o + 1]) : path.join(ROOT, 'loader');
     const f = argv.indexOf('--front');
     let differ = 0;

@@ -1,20 +1,26 @@
 {
  "name": "gta3",
  "title": "GTA III",
- "about": "Grand Theft Auto III, the American edition (disc SLUS-20062, version 1.40), from its start with an empty memory card to the first street of the game. Made on the PC on 2026-12-11 with ps2-core at LRPS2 29d310e; a place kept on one emulator build may not load on another, and then this is how to make it again. Frames count from the start of each step.",
+ "about": "Grand Theft Auto III, the American edition (disc SLUS-20062, version 1.40), from its start with an empty memory card to the first streets of the game. Frames count from the start of each step. The game takes its chance from the console's clock (which cars and people are about, and so where a drive ends), so the recipe sets that clock: with the same clock the same presses end in the same place, picture for picture; with another they do not. This clock was picked from eight tried, for a drive that ends upright at a crossing with people about. Made on the PC on 2026-12-11 with ps2-core at LRPS2 29d310e; a place kept on one emulator build may not load on another, and then this is how to make it again.",
+ "clock": 1100063352,
  "steps": [
   { "frames": 1600, "pad": "500:cross,506:,650:cross,656:,800:cross,806:,900:start,906:", "what": "the makers' signs, pressed away" },
   { "frames": 1800, "pad": "310:cross,316:,910:start,916:", "keep": "film", "what": "the title, the loading screens, and the opening film has begun (the console draws it; it is not a video)" },
   { "frames": 600, "what": "ten seconds of the film" },
   { "frames": 1500, "pad": "310:cross,316:,910:cross,916:", "keep": "bridge", "what": "the film pressed away: on foot at Callahan Bridge, at night" },
   { "frames": 480, "pad": "10:triangle,22:", "keep": "car", "what": "into the car that stands there" },
-  { "frames": 774, "pad": "0:cross,152:cross+left,159:cross,194:,236:cross+left,241:cross,278:,320:cross,362:,404:cross,434:,466:cross,496:,528:cross,558:,590:cross,620:,652:cross,682:,714:cross,744:", "keep": "crossing", "what": "down the bridge's road to the first crossing in Trenton" }
+  { "frames": 774, "pad": "0:cross,152:cross+left,159:cross,194:,236:cross+left,241:cross,278:,320:cross,362:,404:cross,434:,466:cross,496:,528:cross,558:,590:cross,620:,652:cross,682:,714:cross,744:", "keep": "crossing", "what": "down the bridge's road to the first crossing in Trenton. The car is knocked about on the way: its bonnet stands open" },
+  { "frames": 600, "pad": "20:r2,24:,30:r2,34:,40:l1,44:,50:r1,54:,60:left,64:,70:down,74:,80:right,84:,90:up,94:,100:left,104:,110:down,114:,120:right,124:,130:up,134:", "keep": "mended", "what": "the game's own button code for health, which in a car also mends its engine (gta3-smoke.json shows what an engine that is not mended costs)" },
+  { "frames": 500, "pad": "20:l1,24:,30:l2,34:,40:r1,44:,50:r2,54:,60:r2,64:,70:r1,74:,80:l2,84:,90:circle,94:", "keep": "rain", "what": "the game's own button code for rain" }
  ],
  "scenes": [
   { "name": "the opening film", "from": "film", "skip": 60, "frames": 540 },
   { "name": "on foot at the bridge", "from": "bridge", "skip": 120, "frames": 1800 },
-  { "name": "driving into the city", "from": "car", "skip": 120, "frames": 654,
+  { "name": "driving into the city, the car knocked about on the way", "from": "car", "skip": 120, "frames": 654,
     "pad": "0:cross,152:cross+left,159:cross,194:,236:cross+left,241:cross,278:,320:cross,362:,404:cross,434:,466:cross,496:,528:cross,558:,590:cross,620:,652:cross,682:,714:cross,744:" },
-  { "name": "at a crossing, traffic and people", "from": "crossing", "skip": 120, "frames": 1800 }
+  { "name": "in a car at a crossing, traffic and people", "from": "mended", "skip": 120, "frames": 1800 },
+  { "name": "driving off from the crossing", "from": "mended", "skip": 120, "frames": 360,
+    "pad": "120:cross,150:,210:cross,240:,300:cross,330:,390:cross,420:" },
+  { "name": "the same crossing in rain", "from": "rain", "skip": 120, "frames": 1800 }
  ]
 }

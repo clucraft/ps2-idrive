@@ -17,13 +17,16 @@
  *                                      with a BIOS: two seconds of the game (or of the BIOS's own screen) as fast
  *                                      as they go, and how long that took
  *   ps2-core --bench N [--skip M] --system DIR [--game FILE] [--saves DIR] [--state FILE [--resume]] [--frames FILE]
- *            [--shot FILE] [--pad SCRIPT] [--keep FILE] [--var key=value]...
+ *            [--shot FILE] [--pad SCRIPT] [--keep FILE] [--clock SECONDS] [--var key=value]...
  *                                      the timed run: M frames to get going, then N as fast as they go. One line
  *                                      of JSON: the time, and what each thread used of a processor for a frame.
  *                                      --pad is the gamepad in port 1 with nobody at it: "frame:buttons" or
  *                                      "frame:buttons:lx:ly:rx:ry", joined by commas, frames counted from the
  *                                      start of the run, each held until the next. --keep writes the place the
- *                                      run ended at, for a later run to --resume from (with --state)
+ *                                      run ended at, for a later run to --resume from (with --state). --clock
+ *                                      sets the console's own clock to that moment (seconds since 1970) when
+ *                                      the game starts, and not to this computer's: a game that takes its chance
+ *                                      from the clock then plays the same way every time
  *   ps2-core --free DIR                the room in a folder (Node 8 cannot ask): the bytes free on its disk, then the
  *                                      bytes the folder's owner may still store there, -1 where the disk sets no limit
  *   ps2-core --system DIR [--game FILE] [--saves DIR] [--state FILE] [--resume] [--frames FILE] [--var key=value]...
@@ -120,6 +123,23 @@ uint64_t mgu_cpu_features(void)
     f &= ~(uint64_t)(RETRO_SIMD_AVX | RETRO_SIMD_AVX2 | RETRO_SIMD_AVX512 | RETRO_SIMD_LZCNT | RETRO_SIMD_SHA512
         | RETRO_SIMD_FMA3 | RETRO_SIMD_FMA4);
     return f;
+}
+
+/* ------------------------------------------------------------------ the console's clock */
+
+/* The console has a clock with a battery, and the emulator sets it from this computer's when a game starts
+ * (pcsx2/CDVD/CDVD.c asks time(), and nothing else in the emulator does). A game that takes its chance from that
+ * clock - Grand Theft Auto III does - then plays differently at every start: the same button presses at the same
+ * frames end in another street. core/build.js compiles that file's question as a call to this function. With
+ * --clock SECONDS (since 1970) the answer is always that moment, and a run can be made again; without it, the
+ * answer is the real time, as before. */
+static time_t fixed_clock;
+
+time_t mgu_time(time_t *t)
+{
+    time_t now = fixed_clock ? fixed_clock : time(NULL);
+    if (t) *t = now;
+    return now;
 }
 
 /* ------------------------------------------------------------------ time */
@@ -356,6 +376,10 @@ static struct retro_disk_control_ext_callback dc;
 static int have_dc;
 static retro_audio_buffer_status_callback_t buf_status;
 
+#ifdef PS2_CORE_GL
+#include "gl_trial.h"                   /* a GPU for the emulator, for trials on the PC only: never in loader/ps2-core */
+#endif
+
 static bool env_cb(unsigned cmd, void *data)
 {
     switch (cmd) {
@@ -385,10 +409,20 @@ static bool env_cb(unsigned cmd, void *data)
      * frontend prefers, and refused when it asks for a context anyway. Its software renderer then draws into
      * plain memory and hands the picture to video_cb. */
     case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+#ifdef PS2_CORE_GL
+        if (gl_want) { *(unsigned *)data = gl_want; return true; }
+#endif
         *(unsigned *)data = RETRO_HW_CONTEXT_NONE;
         return true;
     case RETRO_ENVIRONMENT_SET_HW_RENDER:
+#ifdef PS2_CORE_GL
+        if (gl_want) return gl_set((struct retro_hw_render_callback *)data);
+#endif
         return false;
+#ifdef PS2_CORE_GL
+    case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT:       /* one context here, and this program draws nothing in it */
+        return gl_want != 0;
+#endif
     case RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT:
         *(int *)data = RETRO_SAVESTATE_CONTEXT_NORMAL;
         return true;
@@ -614,6 +648,16 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
     uint8_t *px;
     uint32_t len;
     unsigned x, y;
+#ifdef PS2_CORE_GL
+    if (data == RETRO_HW_FRAME_BUFFER_VALID) {          /* the picture is on the GPU; read back only to keep one */
+        if (!w || !h || w > MAX_W || h > MAX_H) { frames_odd++; return; }
+        last_w = w;
+        last_h = h;
+        frames_seen++;
+        if (shot_keep && shot_buf && gl_read(w, h, shot_buf)) { shot_w = w; shot_h = h; }
+        return;
+    }
+#endif
     if (!data) { frames_same++; return; }               /* nothing changed on the console's screen */
     if (!w || !h || w > MAX_W || h > MAX_H) { frames_odd++; return; }
     last_w = w;
@@ -1113,6 +1157,9 @@ static void core_start(void)
 {
     /* Ours, not the emulator's to choose: the renderer that draws with the processor into plain memory. "Auto"
      * would ask for a GPU first (and be refused, see env_cb); this does not ask. */
+#ifdef PS2_CORE_GL
+    if (gl_want) var_put("pcsx2_renderer", "OpenGL", 1); else
+#endif
     var_put("pcsx2_renderer", "Software (SW)", 1);
     /* A DualShock 2 has a button that turns its sticks on, and the pads this project reads have none. A game that
      * does not turn them on itself (Grand Theft Auto III is one) would never see a stick. So the pads start with
@@ -1133,6 +1180,9 @@ static void core_start(void)
 static void core_stop(void)
 {
     alarm(5);
+#ifdef PS2_CORE_GL
+    gl_end();
+#endif
     retro_unload_game();
     retro_deinit();
     alarm(0);
@@ -1197,7 +1247,11 @@ static long long allowance_left(const char *dir)
 struct thread { int tid, phase; int64_t ns0, ns1; int here; };
 static struct thread threads[64];
 static int n_threads;
+#ifdef PS2_CORE_GL
+static const char *const phase_name[] = { "main", "start", "load", "run", "gpu" };     /* "gpu": the driver's own */
+#else
 static const char *const phase_name[] = { "main", "start", "load", "run" };
+#endif
 
 /* on a processor so far, in nanoseconds: the scheduler's own count, or the clock ticks where the kernel has not that */
 static int64_t thread_ns(int tid)
@@ -1365,7 +1419,7 @@ static const char *check_memory(void)
 static int usage(void)
 {
     fprintf(stderr, "ps2-core --version | --options | --check [memory] [--system DIR] [--game FILE] | --free DIR |"
-                    " [--bench N [--skip M] [--shot FILE] [--pad SCRIPT] [--keep FILE]] --system DIR [--game FILE] [--saves DIR] [--state FILE] [--resume]"
+                    " [--bench N [--skip M] [--shot FILE] [--pad SCRIPT] [--keep FILE] [--clock SECONDS]] --system DIR [--game FILE] [--saves DIR] [--state FILE] [--resume]"
                     " [--frames FILE] [--var key=value]...\n");
     return 64;
 }
@@ -1414,6 +1468,9 @@ static int bench(long n, long skip, int resume, const char *shot_path, const cha
         if (each) each[f] = (uint32_t)((tb - ta) / 1000);
         ta = tb;
     }
+#ifdef PS2_CORE_GL
+    if (gl_ctx) { g_Finish(); ta = now_ns(); }          /* what the GPU still had to draw belongs to the time */
+#endif
     t1 = ta;
     c1 = cpu_ns();
     count_new = 0;
@@ -1467,9 +1524,30 @@ static int bench(long n, long skip, int resume, const char *shot_path, const cha
                  (unsigned long)state_len, shot_w ? (unsigned long long)h : 0ULL);
     for (i = 0; i < n_threads && o < (int)sizeof(buf) - 96; i++) {
         struct thread *t = &threads[i];
+#ifdef PS2_CORE_GL
+        if (gl_ctx) {                                   /* with a driver's threads among them, their names too */
+            char path[64], name[32] = "", esc[80];
+            FILE *c;
+            snprintf(path, sizeof(path), "/proc/self/task/%d/comm", t->tid);
+            c = fopen(path, "r");
+            if (c) { if (fgets(name, sizeof(name), c)) name[strcspn(name, "\n")] = 0; fclose(c); }
+            jstr(esc, sizeof(esc), name);
+            o += snprintf(buf + o, sizeof(buf) - (size_t)o, "%s{\"when\":\"%s\",\"name\":\"%s\",\"tid\":%d,\"ms_frame\":%.3f}", i ? "," : "",
+                          phase_name[t->phase], esc, t->tid, n ? (double)(t->ns1 - t->ns0) / 1e6 / (double)n : 0.0);
+            continue;
+        }
+#endif
         o += snprintf(buf + o, sizeof(buf) - (size_t)o, "%s{\"when\":\"%s\",\"tid\":%d,\"ms_frame\":%.3f}", i ? "," : "",
                       phase_name[t->phase], t->tid, n ? (double)(t->ns1 - t->ns0) / 1e6 / (double)n : 0.0);
     }
+#ifdef PS2_CORE_GL
+    if (gl_ctx) {
+        char a[200], b[200];
+        jstr(a, sizeof(a), gl_renderer);
+        jstr(b, sizeof(b), gl_version);
+        o += snprintf(buf + o, sizeof(buf) - (size_t)o, "],\"gpu\":\"%s\",\"gl\":\"%s\"}\n", a, b);
+    } else
+#endif
     o += snprintf(buf + o, sizeof(buf) - (size_t)o, "]}\n");
     if (write(out_fd, buf, (size_t)o) != o) return 1;
     return 0;
@@ -1500,6 +1578,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "ps2-core: this processor lacks %s, which the program was built for\n", mgu_cpu_missing());
         return 65;
     }
+#ifdef PS2_CORE_GL
+    if (argc >= 2 && !strcmp(argv[1], "--gl-probe")) return gl_probe();
+#endif
     if (argc >= 2 && !strcmp(argv[1], "--options")) {
         take_stdout();
         quiet = 1;
@@ -1588,7 +1669,11 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(a, "--bench")) { bench_n = atol(v); i++; }
         else if (!strcmp(a, "--skip")) { bench_skip = atol(v); i++; }
+        else if (!strcmp(a, "--clock")) { fixed_clock = (time_t)atoll(v); i++; }
         else if (!strcmp(a, "--var")) { var_line(v, 1); i++; }
+#ifdef PS2_CORE_GL
+        else if (!strcmp(a, "--gl")) { gl_want = !strcmp(v, "es") ? RETRO_HW_CONTEXT_OPENGLES_VERSION : RETRO_HW_CONTEXT_OPENGL_CORE; i++; }
+#endif
         else return usage();
     }
     if (!strcmp(system_dir, ".") && !game) return usage();
@@ -1626,6 +1711,12 @@ int main(int argc, char **argv)
         q_drain(2000);
         return 3;
     }
+#ifdef PS2_CORE_GL
+    if (gl_want && gl_begin() != 0) {
+        dprintf(out_fd, "{\"ok\":false,\"error\":\"no GPU context for the emulator\"}\n");
+        _exit(3);
+    }
+#endif
     threads_look(2, 0);
     pads[0].kind = 2;
     pads_apply();

@@ -92,6 +92,7 @@ function play(o) {
         if (o.game) args.push('--game', { path: o.game });
         if (o.from) args.push('--state', { path: o.from }, '--resume');
         if (o.pad) args.push('--pad', pad(o.pad));
+        if (o.clock) args.push('--clock', String(o.clock));
         (o.vars || []).forEach((v) => args.push('--var', v));
         const r = core.ask(args, o.timeout || 30 * 60000, { cpus: o.cpus });
         const line = r.out.split('\n').filter((l) => l[0] === '{').pop();
@@ -120,7 +121,8 @@ function recipe(file, o, say) {
     try {
         r.steps.forEach((st, i) => {
             const to = st.keep ? path.join(out, r.name + '-' + st.keep + '.state') : tmp[i % 2];
-            const j = play({ bios: o.bios, game: o.game, frames: st.frames, pad: st.pad || '', from, to, cpus: o.cpus, vars: o.vars });
+            // the console's clock is set once, when the game starts, and is part of every kept place after that
+            const j = play({ bios: o.bios, game: o.game, frames: st.frames, pad: st.pad || '', from, to, cpus: o.cpus, vars: o.vars, clock: from ? 0 : r.clock });
             if (!j.ok) throw new Error('step ' + (i + 1) + ': ' + j.error);
             at += st.frames + 2;                    // (ps2-core runs two frames more, for the picture)
             say('step ' + (i + 1) + ' of ' + r.steps.length + ', frame ' + at + (st.what ? ': ' + st.what : '') + (st.keep ? '  -> ' + path.relative(core.ROOT, to) : ''));
@@ -149,6 +151,7 @@ function main(argv) {
         else if (a === '--to') o.to = v;
         else if (a === '--from') o.from = v;
         else if (a === '--pad') o.pad = v;
+        else if (a === '--clock') o.clock = Number(v);
         else if (a === '--png') o.png = v;
         else if (a === '--cpus') o.cpus = v;
         else if (a === '--recipe') o.recipe = v;

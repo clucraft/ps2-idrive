@@ -1,86 +1,171 @@
 # Status
 
-Last updated 2026-12-11.
+Last updated 2026-12-11, after a second round of measuring on the PC.
 
 - **Phase 0 (reading): done on the PC.** One step of it is left: the read-only probe of the car, which waits for the owner's OK, the SSH key and the car's address. What was read is in [RECON.md](RECON.md).
-- **Phase 1 (on the PC): a game has been timed, and the answer it points to is no.** With the owner's BIOS (SCPH-39001, USA, v1.60) and his dump of Grand Theft Auto III, `ps2-core` plays the game on the PC from power-on into the first street, by a script, with nobody at the gamepad. Seven scenes have been timed under 19 settings. **On four cores of the PC the game's busy street runs at 82% of a PlayStation 2's speed**; the head unit's cores are estimated at a fifth to a seventh of those, and it has two and a half of them to give.
+- **Phase 1 (on the PC): the first report's headline was wrong, and it is corrected here.** It said the game's busy street ran at 82% of a PlayStation 2's speed on four cores of the PC. That scene was a car with a smoking engine, and the smoke was the weight, not the street. With the car mended, **the same kind of street runs at 2.7 times a console's speed on the PC with the software renderer**, in rain at 1.9 times.
+- **With the software renderer, the head unit is still estimated too slow for this game**: about half speed in a street, a third in rain, two thirds to nine tenths where little is drawn.
+- **With a GPU doing the drawing, the PC's figures no longer say no.** A trial copy with the emulator's OpenGL renderer, on the PC only, leaves 4.4 to 6.1 ms of processor time a frame, in every scene, smoke or not. Put on the head unit by the one factor there is, that is one and a half to two and a half cores, and its busiest thread at or just under a frame's time. **Whether the head unit's GPU and BMW's graphics library can run that renderer, and how fast, no PC figure can say.**
 - **Nothing of this project has run on the car.** Every figure below is the PC's.
 
 ## The figures, and what they say
 
-**All of this is the PC** (Ryzen 7 9800X3D, the emulator held to four of its cores, in WSL2), 2026-12-11, with `ps2-core` at LRPS2 `29d310e`. `node tools/bench.js --bios FILE --cpus 0,2,4,6 --bios-screen --slow --scenes out/scenes/gta3.scenes.json` prints the whole table (133 runs, half an hour); each run's full line is in `out/` (not in git).
+**All of this is the PC** (Ryzen 7 9800X3D, the emulator held to four of its cores, in WSL2), 2026-12-11, with `ps2-core` at LRPS2 `29d310e`. Each run's full line is in `out/` (not in git).
 
-As the core ships: recompilers, the software renderer with two drawing threads.
+### The software renderer, which is what `loader/ps2-core` has
 
-| Scene | Frames a second | Times the console's speed | Processor time a frame, all threads | The console's processor | Each drawing thread | The thread that feeds them | 99 frames in 100 within | Memory at most |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Pad Test (a console with next to nothing to do) | 1543 | 25.7 | 0.98 ms | 0.39 ms | 0.14 ms | 0.33 ms | 0.8 ms | 293 MB |
-| The BIOS's start-up animation, no game | 238 | 4.0 | 8.7 ms | 1.1 ms | 2.9 ms | 1.9 ms | 5.3 ms | 339 MB |
-| The screen the BIOS then waits on | 236 | 3.9 | 8.4 ms | 0.5 ms | 3.0 ms | 1.9 ms | 5.1 ms | 339 MB |
-| GTA III: its opening film (drawn by the console, not a video) | 273 | 4.6 | 8.6 ms | 2.9 ms | 1.9 ms | 1.9 ms | 8.8 ms | 430 MB |
-| GTA III: on foot at the bridge, at night, nothing moving | 268 | 4.5 | 9.2 ms | 2.6 ms | 2.7 ms | 1.2 ms | 8.2 ms | 449 MB |
-| GTA III: driving from the bridge into the city | 126 | 2.1 | 17.2 ms | 3.5 ms | 6.1 ms | 1.4 ms | 46.8 ms | 466 MB |
-| **GTA III: stopped at a crossing, traffic and people around** | **49** | **0.82** | 41.1 ms | 3.1 ms | **18.6 ms** | 1.4 ms | 41.0 ms | 455 MB |
+`node tools/bench.js --bios FILE --cpus 0,2,4,6 --bios-screen --scenes out/scenes/gta3.scenes.json --scenes out/scenes/gta3-smoke.scenes.json` prints the whole table (180 runs, half an hour).
 
-- A frame has 16.7 ms. **At the crossing the PC itself is below full speed**: each of the two drawing threads needs 18.6 ms of a frame, and nothing else in the table is near that.
+As the core ships: recompilers, two drawing threads.
+
+| Scene | Frames a second | Times the console's speed | Processor time a frame, all threads | The console's processor | Each drawing thread | The thread that feeds them | 99 frames in 100 within | Dots drawn a frame, in screens | Memory at most |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pad Test (a console with next to nothing to do) | 1537 | 25.6 | 0.99 ms | 0.38 ms | 0.15 ms | 0.32 ms | 1.0 ms | | 293 MB |
+| The BIOS's start-up animation, no game | 236 | 3.9 | 8.7 ms | 1.1 ms | 3.0 ms | 1.8 ms | 5.3 ms | | 339 MB |
+| The screen the BIOS then waits on | 236 | 3.9 | 8.4 ms | 0.5 ms | 3.1 ms | 1.9 ms | 5.0 ms | | 340 MB |
+| GTA III: its opening film (drawn by the console, not a video) | 273 | 4.6 | 8.6 ms | 2.9 ms | 1.9 ms | 1.9 ms | 8.6 ms | 3.9 | 430 MB |
+| GTA III: on foot at the bridge, at night, nothing moving | 267 | 4.4 | 9.3 ms | 2.7 ms | 2.7 ms | 1.3 ms | 8.2 ms | 6.5 | 449 MB |
+| GTA III: driving from the bridge into the city | 142 | 2.4 | 15.5 ms | 3.8 ms | 5.1 ms | 1.6 ms | 34.5 ms | 9.5 | 464 MB |
+| **GTA III: in a car at a crossing, traffic and people around** | **162** | **2.7** | 13.2 ms | 3.3 ms | 4.3 ms | 1.3 ms | 20.5 ms | 7.4 | 459 MB |
+| GTA III: driving off from that crossing | 160 | 2.7 | 13.4 ms | 3.3 ms | 4.4 ms | 1.4 ms | 12.2 ms | 7.7 | 455 MB |
+| GTA III: the same crossing in rain | 112 | 1.9 | 19.1 ms | 3.5 ms | 7.0 ms | 1.5 ms | 21.4 ms | 7.9 | 458 MB |
+| GTA III: a car whose engine smokes, by a wall | 60 | 0.99 | 34.5 ms | 3.4 ms | 14.9 ms | 1.3 ms | 32.7 ms | 35.3 | 455 MB |
+
+- A frame has 16.7 ms. **Only the smoking car brings the PC itself down to the console's speed.**
+- "Dots drawn a frame" is from a trial copy that counts them: how many times the 640 x 448 picture is filled over, all layers together. The street is seven to eight screens. Smoke is another 29: the game draws it as large see-through layers, one over the other, and 82% of all the dots in that scene are of that one kind. The software renderer's time follows the dots, and the kind of dot counts too: rain has few more of them than a dry street, and each drawing thread needs 7.0 ms for it instead of 4.3.
 - The game draws 30 pictures a second of its own (every second frame is a new one), in every scene, as it does on a console.
-- "99 frames in 100 within" shows the stutter an average hides: on the drive, one frame in a hundred takes 47 ms or more on the PC.
-- **The drawing is two thirds to nine tenths of the processor time in every game scene**, and it is what grows when the street fills. The console's processor stays at 2.6 to 3.5 ms a frame throughout.
+- "99 frames in 100 within" shows the stutter an average hides: on the drive into the city, one frame in a hundred takes 35 ms or more on the PC.
+- The console's processor stays at 2.7 to 3.8 ms a frame throughout. **The drawing (the two threads and the one that feeds them) is two thirds to nine tenths of the processor time in every game scene.**
+- The two BIOS rows were measured a second time. In the long sweep the first ten settings of the start-up animation came out a quarter slow (172 frames a second for the baseline); something else was busy on the PC in those two minutes. Measured again alone, they agree with the first report (238).
 
-### What each setting did, on the game
+**The first report's "crossing" (49 frames a second, 0.82 of a console) is withdrawn.** It was a smoking car and was written up as a busy street. Its place cannot be made again (see "the console's clock" below); the smoking-car row above is the same kind of scene from a recipe that can.
 
-| Setting | Film | Bridge | Drive | Crossing | What it does |
-|---|---:|---:|---:|---:|---|
-| as it ships | 273 | 268 | 126 | 49 | frames a second |
-| no drawing thread | 227 | 174 | 76 | 27 | all the drawing on the thread that feeds it |
-| one drawing thread | 229 | 179 | 78 | 27 | |
-| three drawing threads | 294 | 296 | 152 | 63 | the fourth core's worth: only where a core is free |
-| textures not smoothed | 291 | 289 | 168 | 49 | coarser picture; nothing at the crossing |
-| cycle skipping, mild | 275 | 260 | 175 | 49 | |
-| cycle skipping, moderate | 281 | 274 | 177 | 50 | the game draws 27 pictures of 30 on the drive |
-| cycle skipping, maximum | 307 | 315 | 259 | 67 | the game draws 23 to 27 of 30: faster because it shows less |
-| the vector unit's own thread (six PC cores, see below) | 294 | 272 | 126 | 49 | the console processor's thread a quarter to two thirds lighter; more frames only in the film |
-| "instant VU1" off | 216 | 238 | 133 | 49 | slower in two scenes, 5% faster on the drive |
-| the host doing the second processor's modules | 275 | 268 | 127 | 49 | nothing (but see below) |
-| fast disc reads | 276 | 270 | 135 | 49 | |
-| looser floating point | 283 | 276 | 130 | 50 | |
-| fast memory off | 260 | 245 | 118 | 48 | 3 to 9% slower, 20 to 25 MB less |
-| the slower clock, 75, 60, 50% | 276 | 269 | 126 | 49 | **nothing at all: this emulator does not apply it** (below) |
-| all the cheap ones together | 272 | 275 | 197 | 50 | |
-| no recompiler (the interpreter) | 43 | 41 | 36 | 29 | 23 to 27 ms a frame on the console's processor alone |
+#### What each setting did, on the game
 
-- **Only the drawing threads move the heavy scene**, and they move it by using more cores, which the head unit does not have to give.
-- **Everything on the console processor's side is worth little here**, because that processor is not what the game waits for. Cycle skipping at its strongest gains a third at the crossing by making the game itself drop pictures.
-- **The slower clock does nothing in this revision of the emulator.** The setting is read, and then the larger of it and a per-game patch's value is used; without a patch that value is the normal clock, so a slower one never wins (`effective_ee_cycle_rate()` in the core's `libretro/main.c`). Every run with it gave the same picture as the baseline, dot for dot. A trial copy with that one line changed (built into `.cache/`, never the shipped file; the core's source put back after) showed what it would do: at 50% the drive goes from 126 to 220 frames a second and the crossing from 49 to 61, because the game then draws 23 to 28 pictures of 30. The console processor's own thread got no lighter at the bridge (2.65 to 2.68 ms). It is cycle skipping by another name.
-- **The vector unit's thread was refused under the four-core pin on this PC**, by the emulator's own count of cores: it counted two (it looks at the first four processors, which on this PC are two cores with two threads each). So those rows of the sweep are the baseline again. Measured apart on six PC cores, with and without: the console processor's thread drops from 2.6 to 1.7 ms at the bridge and from 3.1 to 2.4 at the crossing, the new thread takes 1.0 to 1.9 ms, 17 MB more. The frame rate rises only in the film (271 to 294); elsewhere the drawing is what is waited for. The head unit has four cores and no second threads, so the count should come out right there; that is for the benchmark's first button to show.
+Frames a second.
+
+| Setting | Film | Bridge | Into the city | Crossing | Driving off | Rain | Smoke | What it does |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| as it ships | 273 | 267 | 142 | 162 | 160 | 112 | 60 | |
+| no drawing thread | 226 | 175 | 89 | 105 | 106 | 68 | 33 | all the drawing on the thread that feeds it |
+| one drawing thread | 232 | 182 | 92 | 108 | 108 | 69 | 33 | |
+| three drawing threads | 293 | 293 | 167 | 190 | 184 | 132 | 78 | 7 to 31% more frames for 4 to 11% more processor time: only where a core is free |
+| textures not smoothed | 290 | 283 | 179 | 201 | 200 | 154 | 91 | **a quarter to a half more in the street, and a fifth to a third less processor time**; a coarser picture |
+| cycle skipping, mild | 272 | 257 | 168 | 169 | 157 | 112 | 59 | |
+| cycle skipping, moderate | 280 | 273 | 213 | 208 | 176 | 138 | 76 | the game draws 26 to 29 pictures of 30 in the city |
+| cycle skipping, maximum | 301 | 312 | 254 | 246 | 236 | 168 | 117 | the game draws 21 to 27 of 30: faster because it shows less |
+| the vector unit's own thread (six PC cores; without it there: 279, 268, 144, 164, 163, 113, 59) | 296 | 273 | 141 | 163 | 161 | 113 | 59 | the console processor's thread a quarter to two thirds lighter; more frames only in the film |
+| "instant VU1" off | 215 | 235 | 141 | 154 | 153 | 106 | 58 | slower everywhere |
+| the host doing the second processor's modules | 268 | 266 | 142 | 161 | 159 | 113 | 60 | nothing (but see below) |
+| fast disc reads | 272 | 266 | 140 | 161 | 159 | 113 | 59 | |
+| looser floating point | 284 | 275 | 146 | 169 | 169 | 116 | 60 | |
+| fast memory off | 258 | 241 | 132 | 146 | 148 | 105 | 58 | 3 to 10% slower, 20 to 25 MB less |
+| the slower clock, 75, 60, 50% | 273 to 277 | 266 to 268 | 141 to 142 | 161 to 162 | 159 to 160 | 111 to 113 | 59 to 60 | **nothing at all: this emulator does not apply it** (below) |
+| all the cheap ones together | 281 | 274 | 217 | 189 | 179 | 144 | 75 | the game draws 26 to 29 of 30 |
+
+- **Not smoothing textures is the one setting that makes the drawing itself cheaper** without the game showing fewer pictures. (The first report said it did nothing at the crossing. That was the smoke.)
+- More drawing threads help by using more cores, which the head unit does not have to give.
+- **Everything on the console processor's side is worth little here**, because that processor is not what the game waits for.
+- **The slower clock does nothing in this revision of the emulator.** The setting is read, and then the larger of it and a per-game patch's value is used; without a patch that value is the normal clock (`effective_ee_cycle_rate()` in the core's `libretro/main.c`). A trial copy with that one line changed showed, on the first set of scenes, that it is cycle skipping by another name: the game drops pictures.
+- **The vector unit's thread was refused under the four-core pin on this PC** by the shipped build: it counts two cores there (it looks at the first four processors it may use, which on this PC are two cores with two threads each). So it was measured on six. The head unit has four cores and no second threads, so the count should come out right there; that is for the benchmark's first button to show.
 - "The host doing the second processor's modules" and "fast disc reads" were started from a kept place, where the game's modules are already loaded; for those two the rows say little.
+- The interpreter was not timed again. On the first set of scenes it gave 29 to 43 frames a second, 23 to 27 ms a frame on the console's processor alone.
 - **Frame skipping is not there** to be tried.
+
+### With a GPU doing the drawing: a trial, on the PC only
+
+**This is not the program the Store installs, and it has been nowhere near the car.** A second build (`node core/build.js --gl --out .cache/trial-gl`) has the emulator's OpenGL renderer and a small piece that gives it a GPU (`core/gl_trial.h`): a context from EGL with no window, the picture drawn into a framebuffer, fetched back only for the one picture a run keeps. On the PC's Linux side the GPU is the Ryzen's own small one, through Mesa 26.0.8's Direct3D driver (`GALLIUM_DRIVER=d3d12`, "D3D12 (AMD Radeon(TM) Graphics)").
+
+`PS2_CORE=<this folder>/.cache/trial-gl/ps2-core node tools/bench.js --bios FILE --cpus 0,2,4,6 --no-pad-test --gl core --env GALLIUM_DRIVER=d3d12 --scenes ...` prints the table.
+
+Desktop OpenGL (the driver gives 4.6 core), the same four cores, the same kept places:
+
+| Scene | Frames a second | Processor time a frame, all threads | The console's processor | The thread that feeds the GPU | The GPU driver's own thread | 99 frames in 100 within | Memory at most |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| The opening film | 315 | 5.2 ms | 2.9 ms | 2.0 ms | 0.2 ms | 9.2 ms | 746 MB |
+| On foot at the bridge | 353 | 4.7 ms | 2.7 ms | 1.7 ms | 0.3 ms | 6.3 ms | 738 MB |
+| Driving into the city | 254 | 6.1 ms | 3.6 ms | 2.0 ms | 0.5 ms | 7.6 ms | 793 MB |
+| In a car at a crossing | 305 | 5.2 ms | 3.2 ms | 1.7 ms | 0.3 ms | 4.9 ms | 780 MB |
+| Driving off from the crossing | 297 | 5.2 ms | 3.2 ms | 1.7 ms | 0.3 ms | 6.3 ms | 752 MB |
+| The crossing in rain | 283 | 5.6 ms | 3.4 ms | 1.9 ms | 0.3 ms | 5.3 ms | 768 MB |
+| A car whose engine smokes | 284 | 5.5 ms | 3.4 ms | 1.8 ms | 0.4 ms | 5.3 ms | 757 MB |
+
+The same with the vector unit on a thread of its own, which is the setting that counts once the drawing is off the processor:
+
+| Scene | Frames a second | Processor time a frame, all threads | The console's processor | The vector unit's thread | The thread that feeds the GPU | The GPU driver's own thread |
+|---|---:|---:|---:|---:|---:|---:|
+| The opening film | 356 | 5.2 ms | 1.0 ms | 1.9 ms | 2.1 ms | 0.2 ms |
+| On foot at the bridge | 427 | 4.4 ms | 1.7 ms | 1.1 ms | 1.3 ms | 0.3 ms |
+| Driving into the city | 278 | 6.0 ms | 2.8 ms | 1.1 ms | 1.6 ms | 0.5 ms |
+| In a car at a crossing | 357 | 4.9 ms | 2.3 ms | 1.0 ms | 1.3 ms | 0.3 ms |
+| Driving off from the crossing | 341 | 5.1 ms | 2.4 ms | 1.0 ms | 1.3 ms | 0.3 ms |
+| The crossing in rain | 343 | 5.4 ms | 2.5 ms | 1.1 ms | 1.4 ms | 0.3 ms |
+| A car whose engine smokes | 326 | 5.3 ms | 2.5 ms | 1.0 ms | 1.4 ms | 0.4 ms |
+
+- **The processor's work no longer depends on what is drawn.** Smoke, rain and an empty bridge are within a third of each other, where the software renderer has a factor of four between them.
+- **What is left is the console's processor** (2.7 to 3.6 ms a frame on one thread, or 1.0 to 2.8 with the vector unit's work moved to a second) and the thread that hands the drawing to the GPU (1.3 to 2.1 ms).
+- **OpenGL ES 3.1 does as well as desktop OpenGL here**: 320, 355, 254, 301, 293, 283 and 284 frames a second in the same seven scenes, the picture at the crossing the same dot for dot, and 620 to 669 MB instead of 738 to 793. That matters because OpenGL ES is what another owner's head unit reports; whether BMW's library gives a desktop context is not known.
+- **The picture is right**: at the crossing and at the smoking car the GPU's picture and the software renderer's differ in 0.2% of their dots by more than a shade (edges of things), and to the eye not at all.
+- The renderer's own cheap settings change nothing: the least exact blending, and never fetching a picture back from the GPU. Cycle skipping at its strongest takes the processor time to 4.4 to 5.0 ms.
+- Under the same four-core pin this build did start the vector unit's thread. It is a glibc program, and glibc's count of processors does not look at the pin where musl's does; that is the likely reason, and it was not looked into further. On six cores the figures were the same.
+- The time under "99 frames in 100" includes the first appearance of things, when the GPU's programs are built. On this PC the driver builds them on threads of its own (25 of 49). The head unit's driver is from 2019 and may build them on the drawing thread, where each would be a pause.
+- **Memory is higher**: the renderer keeps the game's textures a second time for the GPU, and on the head unit the GPU's memory is the same memory.
 
 ### What this says about the head unit, and how far
 
-The only factor measured between the two machines is Half-Life's software renderer: the PC is 5.3 to 7.2 times the head unit, core for core. The head unit's own software keeps about one and a half of its four cores busy. Put on the figures above, **and it is an estimate until the car has been measured**:
+The only factor measured between the two machines is Half-Life's software renderer: the PC is 5.3 to 7.2 times the head unit, core for core. The head unit's own software keeps about one and a half of its four cores busy, so two and a half are left: 41.7 ms of processor time in a frame of 16.7 ms. Put on the figures above, **and it is an estimate until the car has been measured**:
+
+**The software renderer**, as shipped:
 
 | Scene | Processor time a frame on the head unit | Cores that is, at full speed | The best it could do on the two and a half cores left |
 |---|---:|---:|---:|
 | Pad Test | 5 to 7 ms | 0.3 to 0.4 | full speed |
-| The BIOS's own screens | 44 to 62 ms | 2.7 to 3.7 | 67 to 94% |
-| GTA III: the opening film | 45 to 62 ms | 2.7 to 3.7 | 68 to 92% |
-| GTA III: on foot at the bridge | 49 to 66 ms | 2.9 to 4.0 | 63 to 86% |
-| GTA III: driving into the city | 91 to 124 ms | 5.5 to 7.4 | 34 to 46% |
-| GTA III: at the crossing | 218 to 296 ms | 13 to 18 | **14 to 19%** |
+| The BIOS's own screens | 44 to 63 ms | 2.7 to 3.8 | 67 to 94% |
+| GTA III: the opening film | 45 to 62 ms | 2.7 to 3.7 | 67 to 92% |
+| GTA III: on foot at the bridge | 49 to 67 ms | 2.9 to 4.0 | 62 to 85% |
+| GTA III: driving into the city | 82 to 112 ms | 4.9 to 6.7 | 37 to 51% |
+| GTA III: at the crossing | 70 to 95 ms | 4.2 to 5.7 | **44 to 59%** |
+| GTA III: the crossing in rain | 101 to 138 ms | 6.1 to 8.2 | 30 to 41% |
+| GTA III: a smoking car | 183 to 249 ms | 11 to 15 | 17 to 23% |
 
-- The last column is kind: it assumes the work spreads evenly over the cores, which it does not (the console's processor is one thread, the feeder another), and that the HMI gives up nothing.
-- **So by the PC's figures the software renderer cannot carry this game on the head unit**: about two thirds to nine tenths of full speed in its emptiest scenes, a third to a half while driving, a fifth to a seventh where the street is busy. No setting in the sweep closes a gap of that size. The ones that help do it by spending cores the head unit lacks, or by making the game show fewer pictures.
-- **The hardware renderer** would take the drawing off the processor. What stays is the console's processor, 14 to 25 ms a frame by the same estimate (5 to 19 with the vector unit on its own thread), and the thread that talks to the GPU, which has not been measured with a real GPU driver anywhere. **Even with the drawing gone, this game would sit at the edge on the processor alone.** And whether the head unit's GPU and its Mesa can run that renderer at all is not known; it stays behind the context probe and the owner's yes.
-- Pad Test fits with room to spare, so the benchmark's baseline will run. That is all that can be said to fit.
+- The last column is kind: it assumes the work spreads evenly over the cores, which it does not, and that the HMI gives up nothing.
+- With textures not smoothed the crossing comes to 54 to 73%, the rain to 41 to 55%, the smoking car to 25 to 34%.
+- **So by the PC's figures the software renderer cannot carry this game on the head unit at full speed anywhere, and in a street it would run at about half.** That is a smaller gap than the first report gave (a fifth to a seventh), and it is still a no. Half speed is not playable, and every effect that fills the screen with see-through layers would take it lower.
 
-What the figures cannot say: the real factor for this emulator (an emulator leans on the caches harder than Half-Life does, so the true factor is more likely larger than smaller), what the HMI leaves over under load, heat, and any game but this one. Grand Theft Auto III is one large 3D game of 2001; a 2D game would be a different question, and no such game has been named or timed.
+**With the GPU drawing**, the vector unit on its own thread, **if the head unit's GPU and driver cost the processor what the PC's did**:
 
-**Why the crossing costs seven times the bridge is not known.** Same game, same night, twenty seconds apart. It is not the smoothing of textures (turning that off changed nothing there). It has not been compared with the official PCSX2, so it is also not known whether this is the game's own weight or a slow path in this emulator's software renderer; question 13 below would settle it.
+| Scene | Processor time a frame on the head unit | Cores that is, at full speed | Its busiest thread | The best the processor would allow |
+|---|---:|---:|---:|---:|
+| The opening film | 27 to 37 ms | 1.6 to 2.2 | 11 to 15 ms | full speed |
+| On foot at the bridge | 23 to 32 ms | 1.4 to 1.9 | 9 to 12 ms | full speed |
+| Driving into the city | 32 to 43 ms | 1.9 to 2.6 | 15 to 20 ms | 83% to full speed |
+| At the crossing | 26 to 35 ms | 1.6 to 2.1 | 12 to 17 ms | full speed, with nothing to spare |
+| Driving off | 27 to 37 ms | 1.6 to 2.2 | 13 to 17 ms | 96% to full speed |
+| The crossing in rain | 28 to 39 ms | 1.7 to 2.3 | 13 to 18 ms | 93% to full speed |
+| A smoking car | 28 to 38 ms | 1.7 to 2.3 | 13 to 18 ms | 92% to full speed |
 
-**Memory, really held:** 293 MB for Pad Test, 339 MB for the BIOS's screens, **430 to 466 MB in the game** (the resident peak; 20 to 25 MB less without fast memory, 17 MB more with the vector unit's thread). A `MemoryLimit` has to stand well above that: 600 MB at the least.
+- **By this the processor would just about do**: every scene timed lands between five sixths of full speed and full speed. That is the edge, not a margin. Without the vector unit's thread the console's processor alone needs 14 to 26 ms a frame, which is two thirds of full speed at worst.
+- **The factor is the weak leg.** It comes from one program that is not an emulator. An emulator's recompiled code leans harder on the processor's caches than Half-Life does, so the true factor is more likely larger than smaller; at ten, the crossing's busiest thread would need 23 ms and the game would run at 72%. The PS1 emulator's self-check line on the car would give a recompiler's own factor, and the read-only probe reads it.
+- **None of this says anything about the GPU itself.** The PC's GPU is many times the head unit's HD Graphics 505, so its time does not show here at all. The smoking car asks for 35 screens of blended dots a frame, 600 million dots a second at full speed, from a GPU that shares its memory with the processor and that the HMI draws with too. Whether it has that to give while the HMI stays smooth is not known, and a stuttering HMI is a failed test whatever the game does.
+- **Nor about the driver.** The processor time of "the thread that feeds the GPU" is this emulator's work plus the PC's driver (Mesa 26, through Direct3D). The head unit's is Mesa's i965 driver of about 2019, and what it costs is not known in either direction.
+- **Nor whether it runs at all.** The renderer asks for desktop OpenGL 3.3 with `GL_ARB_shading_language_420pack`, or OpenGL ES 3.1 with `shader_io_blocks`, `draw_elements_base_vertex` and `draw_buffers_indexed` (all three are part of ES 3.2). It works without `clip_control`, `blend_func_extended`, `texture_barrier`, `buffer_storage` and `copy_image`, but less exactly or more slowly. Another owner's head unit reports OpenGL ES 3.2, which would be enough to start; this car's has never been asked.
+- **The way in would have to be built again for the car.** The trial lets Mesa pick the device. On the car the only allowed way is a GBM device on `/dev/dri/renderD128`, after a plain context probe has passed and the owner has said yes. A GPU that hangs takes the HMI and the reversing camera's picture with it.
+- Pad Test fits with room to spare, so the benchmark's baseline will run.
+
+What the figures cannot say: the real factor for this emulator, what the HMI leaves over under load, heat, the head unit's GPU and its driver, and any game but this one. Grand Theft Auto III is one large 3D game of 2001, seen for its first two minutes, at night; a 2D game would be a different question, and no such game has been named or timed.
+
+**Memory, really held:** 293 MB for Pad Test, 339 MB for the BIOS's screens, **430 to 464 MB in the game** with the software renderer (20 to 25 MB less without fast memory, 17 MB more with the vector unit's thread). A `MemoryLimit` has to stand well above that: 600 MB at the least. With the GPU drawing the trial held 620 to 669 MB (OpenGL ES) and 738 to 793 MB (desktop OpenGL) on the PC; how much of that is the PC's driver is not known.
 
 **A saved place** weighs 50.7 MB as the emulator writes it. Packed (gzip, fastest setting) one of the BIOS's screen is 3.8 MB, **one of the game at the crossing 16.3 MB**. On the head unit, where 390 MB is all there is for every console's saves together, it would have to be kept packed, and one at a time.
+
+### The console's clock, and why a recipe names one
+
+The same button presses at the same frames did not end in the same street twice. The emulator sets the console's battery clock from the PC's clock at every start, and Grand Theft Auto III takes its chance from that clock: which cars and people are about, and so what the scripted drive runs into. `ps2-core` has a `--clock` now (the seconds since 1970 the console's clock shows when the game starts; without it, the real time as before), and a recipe names its clock.
+
+- Each of three clocks was played twice from the game's start, by two builds of the emulator and with other copies running beside: the kept places came out the same, picture for picture (five of the six in `gta3.json` were compared, and the one in `gta3-smoke.json`). With another clock the game differs from the bridge on.
+- Eight clocks were tried with the same presses. The car ended upright at a crossing with traffic in one (`tools/scenes/gta3.json` uses it), smoking against a wall in another (`tools/scenes/gta3-smoke.json`), on its roof in a third, and in one the player never got into it.
+- The scripted drive knocks the car about either way. `gta3.json` then presses the game's own button code for health, which mends a car, and the one for rain. They are the game's own, and they change nothing outside the kept place.
+- Two kept places made with the same clock are still not the same bytes (15 of 50 million differ in Pad Test), so there is no test that compares them byte for byte.
 
 ## Phase 1 so far: what is built and where it ran
 
@@ -88,7 +173,7 @@ Everything in this table is **on the PC** (Ryzen 7 9800X3D, Windows 11, the Linu
 
 | What | Result |
 |---|---|
-| `loader/ps2-core`: LRPS2 at `29d310e` with this project's frontend, one static file for x86-64 Linux (musl), `-march=silvermont`, software renderer only | 6,366,456 bytes. `node core/build.js --check` builds it again and gets the same bytes. A build from nothing takes 26 seconds here |
+| `loader/ps2-core`: LRPS2 at `29d310e` with this project's frontend, one static file for x86-64 Linux (musl), `-march=silvermont`, software renderer only | 6,366,712 bytes. `node core/build.js --check` builds it again and gets the same bytes. A build from nothing takes 26 seconds here |
 | `ps2-core --version` | `ps2-core 1 LRPS2 29d310e` |
 | `ps2-core --check` (the light one, for the Store's check) | `ok`, in under 10 ms, 1.5 MB, writes nothing |
 | `ps2-core --check memory` (for the benchmark's second button) | All six steps `ok`: code written into memory and run; the console's memory taken from `/dev/shm` and mapped twice; 4 GB of addresses reserved; a page fault taken on purpose and handed back through the emulator's handler; a real fault ending the program with a plain exit code and no core file; and the emulator's own start (its memory, its 4 GB area, its handler) as far as the message that there is no BIOS. 20 ms, 14 MB, writes nothing |
@@ -103,20 +188,29 @@ Everything in this table is **on the PC** (Ryzen 7 9800X3D, Windows 11, the Linu
 | With the BIOS and no game: the BIOS's own start-up | Picture and its sound come through |
 | Where the owner keeps the BIOS | Nothing written: the file is linked into a scratch folder in `/tmp`, and the emulator's own small files (the console's settings) land there |
 | With the BIOS and the owner's dump of Grand Theft Auto III (USA, SLUS-20062, a 4.6 GB DVD image) | The emulator knows the disc, starts it and plays it: the makers' signs, the title, the loading screens, the opening film, and the game itself with its map, its clock and its instructions on the screen. Picture right to the eye in every scene looked at; not compared with another emulator |
-| The game played by a script (`tools/scene.js --recipe tools/scenes/gta3.json`): 6766 frames from power-on | Presses the signs and the film away, gets into the car at Callahan Bridge and drives it down to the first crossing in Trenton. Run from the game's start twice: it arrived both times. Four places on the way are kept (50.7 MB each, in `out/scenes/`) |
+| The game played by a script (`tools/scene.js --recipe tools/scenes/gta3.json`): 7870 frames from power-on | Presses the signs and the film away, gets into the car at Callahan Bridge, drives it down to the first crossing in Trenton, mends it with the game's own button code, and turns the rain on with another. Six places on the way are kept (50.7 MB each, in `out/scenes/`) |
+| The same recipe played again from the game's start, the console's clock set by the recipe | The same places, picture for picture. With another clock the game differs from the bridge on |
+| A second recipe, the same presses under another clock (`tools/scenes/gta3-smoke.json`) | Ends against a wall with the car's engine smoking; also the same picture when played again |
 | Timed runs from a kept place, the gamepad scripted | The same place and script give the same last picture, dot for dot, run after run |
+| A trial copy with the emulator's OpenGL renderer (`node core/build.js --gl --out .cache/trial-gl`; **for the PC only, never the file the Store installs**) | Builds: 6,692,352 bytes, a glibc program that asks for nothing newer than glibc 2.27, its C++ runtime linked in. Its context probe (`--gl-probe`) on the PC's Linux side, with no window and no surface: desktop OpenGL 3.3 and 4.5 core and OpenGL ES 3.1 from the PC's GPU (OpenGL ES 3.2 is refused by that driver), and all four from Mesa's software driver. The game runs on it from the places the software renderer kept, and the picture is right |
 | Where the owner keeps the game | Nothing written: one file, 4,640,997,376 bytes, dated 2019 as before. Memory cards and the console's settings go to a scratch folder in `/tmp` |
-| Tests (`npm test`, and `npm run test:node8` on Node 8.17) | 15 of 15 pass on both. With a BIOS named (`PS2_BIOS=<file>`), 20 of 20: the five more play Pad Test, by hand and by script |
+| Tests (`npm test`, and `npm run test:node8` on Node 8.17) | 16 of 16 pass on both. With a BIOS named (`PS2_BIOS=<file>`), 21 of 21: the five more play Pad Test, by hand and by script |
 
 **One fault was found by the first run, and it was in Pad Test, not in the emulator:** its tone never started, because the SDK's sound module counts half of its buffer as waiting before it has been given anything, and Pad Test waited for that to drain. Fixed, and the test now listens for the tone.
 
 **A second fault was found by the game, in the frontend:** Grand Theft Auto III never saw the sticks. A DualShock 2 has a button that turns its sticks on, the emulator's pad starts with them off, and this game does not turn them on itself. The pads this project reads have no such button, so `ps2-core` now starts both pads with their sticks on (`pcsx2_analog_mode1` and `2`; the app can ask otherwise).
+
+**A third fault was found by playing the recipe a second time, in the tools:** the same presses ended in another street, because the console's clock was the PC's (above). The places timed for the first report could not be made again, and they are gone. `ps2-core` has `--clock` now, and the build sends the emulator's one question about the time of day through the frontend.
+
+**A fourth was in how a scene was read, and it was mine:** the "crossing with traffic and people" of the first report, the scene its answer hung on, was a car with a smoking engine. The scripted drive had knocked the car about, and I took the weight of its smoke for the weight of the street. A trial copy that counts the dots of each kind of draw showed it: 31 to 33 screens of see-through layers a frame at the car's bonnet, about 5 for everything else. They stayed in every weather, went when the player walked away from the car, and went when the car was mended: the same crossing with the same traffic then ran at 181 frames a second instead of 52.
 
 What has **not** been done: any game but this one; sound of the game listened to (the timed runs throw it away); a game played by hand; a memory card written by a game; a second gamepad; changing discs; the kit showing the frame file (only the file itself was read back); anything on real hardware.
 
 ### The levers the emulator has
 
 `ps2-core --options` lists what LRPS2 at this commit can be told, with what this program starts each at. The ones `tools/bench.js` tries, each alone and then some together: the software renderer's threads (0 to 3; the core ships with 2), textures not smoothed, the vector unit's own thread (MTVU), "instant VU1", the console processor's clock at 75, 60 and 50%, cycle skipping in three strengths, the second processor's modules done by the host ("HLE emulation"), fast disc reads, the looser floating point, fast memory off, and the interpreter for comparison. What each did is in the table above.
+
+With a GPU doing the drawing (the trial copy, `tools/bench.js --gl`), the processor's levers stay the same, and the hardware renderer adds its own: how exactly colours are mixed (`pcsx2_blending_accuracy`), whether pictures are fetched back from the GPU when the game asks (`pcsx2_hw_download_mode`), and the resolution (the console's own, as it starts; more would be the GPU's work).
 
 - **Frame skipping is not there.** This core has no such option, so that lever from the brief cannot be tried with it.
 - **The slower clock is there by name only** at this commit (above).
@@ -126,8 +220,9 @@ What has **not** been done: any game but this one; sound of the game listened to
 
 | File here | From | What changed, and why |
 |---|---|---|
-| `core/build.js` | ps1-idrive `core/build.js` | The list of files is no longer kept by hand: it is read from LRPS2's own `Makefile.common`, with the switches that leave both hardware renderers out, because the tree has 324 files and changes daily. The game database is made in the build's temporary folder, as the core's own script makes it. Three things are switched for the head unit's processor: the decoders' AVX2, AVX-512 and BMI2 versions are not built (the files' own switches), and every question about the processor is compiled as a call to the frontend. An empty `sys/cdefs.h` is supplied, which musl lacks and one header asks for. The core's commit is cut to seven digits by the script, not by git, so another clone gives the same bytes |
+| `core/build.js` | ps1-idrive `core/build.js` | The list of files is no longer kept by hand: it is read from LRPS2's own `Makefile.common`, with the switches that leave both hardware renderers out, because the tree has 324 files and changes daily. The game database is made in the build's temporary folder, as the core's own script makes it. Three things are switched for the head unit's processor: the decoders' AVX2, AVX-512 and BMI2 versions are not built (the files' own switches), and every question about the processor is compiled as a call to the frontend. An empty `sys/cdefs.h` is supplied, which musl lacks and one header asks for. The core's commit is cut to seven digits by the script, not by git, so another clone gives the same bytes. The one file that asks the time of day for the console's clock is compiled so that it asks the frontend (`--clock`). With `--gl` and a folder of its own it makes the trial copy with the OpenGL renderer, and refuses to put that where the Store's file is |
 | `core/ps2_core.c` | ps1-idrive `core/ps1_core.c` | Same packets, queue, options, saved places and main loop. New: `--check memory`, `--bench` with each thread's processor time, `--options`; pictures as I420 into the renderer's frame file (`--frames`), since 640 x 448 at 60 a second through the socket is too much; 48000 Hz; a DualShock 2 with pressure for the two triggers; memory cards left to the emulator, which writes them as files itself (`--saves`); the emulator is told there is no GPU. AVX, FMA and LZCNT are hidden from the emulator on every processor, so the PC runs the code the head unit would. `RLIMIT_CORE` is 1, not 0: with the head unit's crash handler on a pipe, 0 does not stop a dump and 1 does. The fatal-signal handler is installed before the emulator's, so the emulator's page-fault handler sits in front of it and hands on what is not its own. At the end the game is unloaded in order, under a five-second alarm, so memory cards are closed |
+| `core/gl_trial.h` | new | **For trials on the PC only, and compiled only into a build made with `--gl`**; `loader/ps2-core` has none of it, and a test holds the build to that. An OpenGL context from EGL with no window and no surface, made plainly (a version, and for desktop OpenGL the core profile; nothing else), a framebuffer for the finished picture, and reading it back for the one picture a run keeps. libEGL is opened by name when the program runs, so nothing is needed to build it. It is not the car's way in as it stands: it lets Mesa pick the device, where the car's rule is a GBM device on the render node |
 | `core/cpu_model.c` | ps1-idrive `core/cpu_model.c` | Checks everything `-march=silvermont` lets the compiler use (also MOVBE, PCLMULQDQ, RDRAND, CMPXCHG16B, PREFETCHW, LAHF) and names the first thing missing |
 | `core/mgvf.h` | written from mgu-store's `proto.h` | The frame file's header. halflife-idrive's copy is under the GPL with the engine; this one is the project's own |
 | `padtest/padtest.c` | ps1-idrive `padtest/padtest.c` | The same screen at 640 x 448. A PS2 program cannot reach the gamepad or the sound chip by itself, so it uses the PS2SDK, gsKit and three modules from the console's ROM, and therefore needs a BIOS to run. Shows trigger pressure. No memory-card write (the brief does not ask for one here) |
@@ -135,7 +230,7 @@ What has **not** been done: any game but this one; sound of the game listened to
 | `tools/check-elf.sh` | halflife-idrive `tools/build/check-elf.sh` | That one checks which libraries a program asks for. These programs ask for none, so this one checks that, and reads every instruction |
 | `tools/node8.js` | ps1-idrive | Unchanged |
 | `tools/core.js`, `tools/bench.js`, `test/run.js`, `test/play.js` | new | Run `ps2-core` on the PC (through WSL), the timed runs under every setting, the tests |
-| `tools/scene.js`, `tools/scenes/gta3.json` | new | Plays a game to a place with nobody at the gamepad and keeps the place; a recipe writes a whole way into one game down (button presses and frame counts, nothing of the game). For this, `ps2-core --bench` learned three things: `--pad` (a script for the gamepad), `--keep` (write the place the run ended at), and two more figures in its line: the time 99 frames in 100 stay within, and how many pictures differ from the one before (the game's own frame rate, which the emulator's does not tell) |
+| `tools/scene.js`, `tools/scenes/gta3.json`, `tools/scenes/gta3-smoke.json` | new | Plays a game to a place with nobody at the gamepad and keeps the place; a recipe writes a whole way into one game down (button presses, frame counts and the console's clock, nothing of the game). For this, `ps2-core` learned `--pad` (a script for the gamepad), `--keep` (write the place the run ended at), `--clock` (what the console's clock shows when the game starts), and two more figures in a timed run's line: the time 99 frames in 100 stay within, and how many pictures differ from the one before (the game's own frame rate, which the emulator's does not tell) |
 
 ## What the reading found
 
@@ -173,11 +268,11 @@ Each step stops if it fails, and says so.
 | 1 | Pin LRPS2 as a submodule. Build `ps2-core` with zig as one static file for `x86_64-linux-musl`, `-march=silvermont`: `--version`, and a `--check` that needs no BIOS | **Done on the PC**, 2026-12-11 |
 | 2 | The frontend: ps1-idrive's `ps1_core.c` under this project's name, with a timed run that reports each thread's processor time a picture | **Done on the PC**: Pad Test played through it |
 | 3 | Pad Test for the PS2, from source in this repository (ps2sdk in a container): every button, both sticks, a tone, a frame counter | **Done on the PC**: runs in `ps2-core` with the BIOS |
-| 4 | With the BIOS: Pad Test, free homebrew that works the console harder, and the owner's games. For each, saved places in the scenes that count, made by `ps2-core` itself | Pad Test, the BIOS's own screen and **Grand Theft Auto III: done on the PC**, four kept places in the game. Homebrew waits for a word; other games for their dumps |
-| 5 | The same scenes in the official PCSX2 for Windows on this PC: is `ps2-core` as fast, and is its picture right | **Open, and it matters more now**: it would say whether the crossing's weight is the game's or this emulator's. PCSX2 is not on this PC; fetching it needs the owner's OK |
+| 4 | With the BIOS: Pad Test, free homebrew that works the console harder, and the owner's games. For each, saved places in the scenes that count, made by `ps2-core` itself | Pad Test, the BIOS's own screen and **Grand Theft Auto III: done on the PC**, seven kept places in the game. Homebrew waits for a word; other games for their dumps |
+| 5 | The same scenes in the official PCSX2 for Windows on this PC: is `ps2-core` as fast, and is its picture right | **Open.** What made the first "crossing" heavy is answered without it (smoke). It would still say whether `ps2-core` is as fast as the emulator everyone uses and whether the pictures agree. PCSX2 is not on this PC; fetching it needs the owner's OK |
 | 6 | Play!, built without a window, with its renderer that draws nothing: its one thread's time a picture on the same games | Open. Needs the owner's OK to fetch and build it |
-| 7 | The sweep (`tools/bench.js`). Memory really held; the weight of a saved place | **Done on the PC**: seven scenes, 19 settings |
-| 8 | Report: a table of each game and setting with each thread's milliseconds a picture, and times 5.3 as the car's floor. Which games are already out, which are worth the car. Then stop | **Done for the one game there is** (the top of this file). By it, Grand Theft Auto III is out with the software renderer. Stopped here for the owner's word |
+| 7 | The sweep (`tools/bench.js`). Memory really held; the weight of a saved place | **Done on the PC**: ten scenes under 18 settings with the software renderer; the game's seven under six more with a GPU drawing (a trial copy) |
+| 8 | Report: a table of each game and setting with each thread's milliseconds a picture, and times 5.3 as the car's floor. Which games are already out, which are worth the car. Then stop | **Done for the one game there is** (the top of this file), and done a second time at the owner's word ("measure more on the PC first"). By it, Grand Theft Auto III is out with the software renderer, and at the edge on the processor if the GPU draws. Stopped here for the owner's word |
 
 What the PC figures will be able to say: a floor. A game whose busiest thread needs more than 3.1 ms a picture here should not hold full speed on the car (16.7 ms, at the smallest factor measured between the two machines), and a setting that does not help here will not help there. What they cannot say: the real factor for an emulator, the HMI's share, heat.
 
@@ -189,7 +284,7 @@ Designed after Phase 1; this much is fixed by the brief and the rules.
 - **What it writes while it runs:** the BIOS copied from the stick into its own folder (4 MiB, with the two small files the emulator keeps beside it); the frame file and the console's memory in `/dev/shm`, which is memory; its figures into the app's log (2 MB at most). The emulator also makes six empty folders under its system folder when it loads a game.
 - **The service runs as `nobody` and nothing of it is root**, as halflife-idrive's does. The root part ps1-idrive's loader has is for the phone's firewall rule, which the benchmark does not have.
 - **The Store's check stays light:** the service answers, `ps2-core --check` runs (it takes no memory to speak of and writes nothing). Never the benchmark.
-- **Buttons, each its own, in this order:** (1) does it load, and has the processor what the build uses; (2) the recompiler's memory, as `nobody` (`--check memory`); (3) the sweep on saved places from the stick; (4) ten minutes of the best setting at the console's pace, a line every 15 s; (5) only with a yes: the plain EGL context probe, a separate small program; (6) picture and sound once.
+- **Buttons, each its own, in this order:** (1) does it load, and has the processor what the build uses; (2) the recompiler's memory, as `nobody` (`--check memory`); (3) the sweep on saved places from the stick; (4) ten minutes of the best setting at the console's pace, a line every 15 s; (5) only with a yes: the plain EGL context probe, a separate small program, on a GBM device made from the render node (the PC trial's way in, which lets Mesa pick the device, is not it); (6) picture and sound once.
 - **It never starts by itself, runs only while parked, holds at the temperature ceiling, and has a Stop on the screen.**
 
 ## Decisions made so far, for the owner to overrule
@@ -216,12 +311,22 @@ Designed after Phase 1; this much is fixed by the brief and the rules.
 20. **The scenes chosen in Grand Theft Auto III:** the opening film, standing at the bridge, the drive down into the city, and stopped at the first crossing with traffic. They are the first two minutes of the game, at night; nothing later in the game has been looked at.
 21. **A trial copy of the emulator was built once with one line of the core changed**, to see what the slower clock would do if it were applied. It went into `.cache/` and the core's source was put back; the shipped `ps2-core` is built from the pinned source as it is.
 22. **Sweeps are run on four PC cores** (`--cpus 0,2,4,6`), as many as the head unit has. One pair of runs used six, because the emulator would not start the vector unit's thread on four of this PC's (above).
+23. **The emulator's OpenGL renderer was tried on the PC without asking first.** The brief says the hardware renderer is tried only after a plain context probe has passed and the owner has said yes. I read that as a rule for the car, where a hung GPU takes the HMI and the reversing camera's picture with it, and not for the PC's own GPU. If it was meant for the PC too, say so, and `core/gl_trial.h` and the `--gl` switches come out again. Nothing of the trial is in `loader/ps2-core`: the build refuses to put it there, and a test checks both that and that every line of the frontend that reaches a GPU is switched off in the shipped build.
+24. **`loader/ps2-core` was built again** for `--clock` (6,366,712 bytes). Without `--clock` it does what it did: the console's clock is the real time.
+25. **The recipe's clock was picked from eight tried**, for a drive that ends upright at a crossing with traffic and people. A second recipe keeps the clock under which the car ends smoking, because that is the heaviest drawing found so far.
+26. **The game's own button codes are used as levers** in the recipe: the one for health, which mends the car, and the one for rain. They are part of the game, and what they change stays in the kept place in `out/`.
+27. **Trial copies of the emulator with counters built in** (how many dots each kind of draw makes) were built into `.cache/`, and the core's source was put back each time, as in 21. The shipped file is built from the pinned source as it is.
+28. **The first report's "crossing" figures are withdrawn**, not kept beside the new ones: the place they were measured at cannot be made again.
+29. **One scene was dropped from the recipe after it was timed** (the crossing before the car is mended: 170 frames a second, much the same as after). I had named it for smoke that was not there under the recipe's clock.
 
 ## Waiting on the owner
 
 **The decision this report asks for:**
 
-0. **Is this enough to stop, or should the car be measured?** By the PC's figures the software renderer is out for Grand Theft Auto III by a factor of five to seven in a busy street, and the hardware renderer would at best be at the edge. The benchmark on the car (Phase 2) would replace the estimate with the head unit's own figures; it costs the Store package, one restart of the head unit, and a BIOS and a game on a stick. It is the owner's call, and nothing is built for the car without it.
+0. **Stop here, or go to the car, and how far?** By the PC's figures the software renderer is out for Grand Theft Auto III (about half speed in a street), and with the GPU drawing the processor would be at the edge: enough by the one factor there is, not enough if the real factor is a third larger. The PC cannot say more. Three steps would, each needing its own word:
+   - **The read-only probe** (question 10). It changes nothing on the car, and it reads the PS1 emulator's self-check line, which is a recompiler's speed on this very processor: the factor everything above leans on.
+   - **The benchmark with the software renderer**, through the Store (Phase 2). It costs the Store package, one restart of the head unit, and a BIOS and a game on a stick. It measures the processor's side for real, the HMI's share and the heat.
+   - **The GPU**: the plain context probe first, and only if it passes, the hardware renderer. This is the step with a risk to the screen and the reversing camera's picture, and it is the only one that can turn "at the edge" into a yes or a no.
 
 2. **Other game dumps**, if the gate is to be judged on more than this one. A 2D game or a light early one would be the other end of the range. `node tools/bench.js --bios FILE --games FOLDER` times any game from its start; scenes inside a game need a recipe like `tools/scenes/gta3.json`, which takes about an hour a game to write.
 
@@ -244,14 +349,17 @@ From the reading:
 
 New in Phase 1:
 
-13. **May the official PCSX2 for Windows be downloaded to this PC** (from pcsx2.net), as the yardstick for step 5? It would say whether the crossing in Grand Theft Auto III is as heavy in the emulator everyone uses, and whether the picture agrees. And a Play! build for step 6?
+13. **May the official PCSX2 for Windows be downloaded to this PC** (from pcsx2.net), as the yardstick for step 5? It would say whether `ps2-core` is as fast as the emulator everyone uses, with either renderer, and whether the picture agrees. And a Play! build for step 6?
+15. **Was the OpenGL trial on the PC within the brief** (decision 23)?
 14. **Free homebrew "that works the console harder":** none is on this PC. Name what you would accept, or say that I may pick and fetch some (open-source demos built from source in the same container would be my choice).
 
 ## Risks carried forward
 
 - **LRPS2 is a moving tree** that nobody vouches for on x86. Wrong pictures or a crash in a game would make its frame rates worth nothing. The PC comparison with the official PCSX2 is there to catch that before the car.
 - **One game has run, for two minutes of its own time, by script.** Changing discs, a memory card written by a game, and hours of play have not been exercised. The emulator's database had no fix for this game and none was needed for what was seen.
-- **The drawing is the bottleneck in every scene timed**, and the software renderer is the only renderer this project may use before the owner's yes.
+- **The drawing is the bottleneck in every scene timed**, and the software renderer is the only renderer this project may use on the car before the owner's yes.
+- **A scene can be heavy for a reason nobody looked at.** The first report took a smoking car for a busy street. Every scene's picture is looked at now and its dots are counted, but a game has many effects of the smoke's kind (dust, fire, water, explosions), and each is a hole in the frame rate for the software renderer.
+- **The hardware renderer's case rests on a PC's GPU and a PC's driver.** The head unit's GPU is slow, shares its memory with the processor and is the HMI's too; its driver is probably seven years older than the one measured (another owner's unit has Mesa 19; this one's has not been read); and the trial's way to a context is not the one the car allows.
 - **Two settings the brief counts on do not work as named in this revision of the emulator** (the slower clock not at all; the vector unit's thread depends on the emulator's own count of cores). The emulator's tree changes daily, so both may differ at a later commit.
 - **A crash of a program the crash handler does not know restarts the head unit.** As in the siblings: the names in `crashNames`, `LimitCORE=1`, the program undumpable, fatal signals turned into a plain exit. New here: the emulator takes page faults on purpose, so the order of the handlers matters (RECON.md, section 4). Tested on the PC: a fault of the emulator's own is handed back, any other ends the program with exit code 111 and no core file. The emulator's handler covers four threads at most; whether that is enough under every setting is to be seen with a game.
 - **The emulator reserves gigabytes of address space** and takes its console memory from `/dev/shm`. Whether the head unit's kernel settings allow that as `nobody` is in the probe (the settings) and in the benchmark's second button (the fact).

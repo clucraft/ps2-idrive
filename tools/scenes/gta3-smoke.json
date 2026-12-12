@@ -1,0 +1,49 @@
+{
+ "name": "gta3-smoke",
+ "title": "GTA III",
+ "about": "The same game and the same presses as gta3.json, under another clock (the second of the eight tried). The game's chance falls otherwise: the drive ends against a wall with the car's engine smoking. Smoke is what the game draws most expensively, dozens of see-through layers over each other, so this is kept as a scene of its own. Made on the PC on 2026-12-11 with ps2-core at LRPS2 29d310e.",
+ "clock": 1100015838,
+ "steps": [
+  {
+   "frames": 1600,
+   "pad": "500:cross,506:,650:cross,656:,800:cross,806:,900:start,906:",
+   "what": "the makers' signs, pressed away"
+  },
+  {
+   "frames": 1800,
+   "pad": "310:cross,316:,910:start,916:",
+   "keep": "film",
+   "what": "the title, the loading screens, and the opening film has begun (the console draws it; it is not a video)"
+  },
+  {
+   "frames": 600,
+   "what": "ten seconds of the film"
+  },
+  {
+   "frames": 1500,
+   "pad": "310:cross,316:,910:cross,916:",
+   "keep": "bridge",
+   "what": "the film pressed away: on foot at Callahan Bridge, at night"
+  },
+  {
+   "frames": 480,
+   "pad": "10:triangle,22:",
+   "keep": "car",
+   "what": "into the car that stands there"
+  },
+  {
+   "frames": 774,
+   "pad": "0:cross,152:cross+left,159:cross,194:,236:cross+left,241:cross,278:,320:cross,362:,404:cross,434:,466:cross,496:,528:cross,558:,590:cross,620:,652:cross,682:,714:cross,744:",
+   "keep": "crossing",
+   "what": "down the bridge's road; under this clock the car ends against a wall, its engine smoking"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "in a car whose engine smokes",
+   "from": "crossing",
+   "skip": 120,
+   "frames": 1800
+  }
+ ]
+}

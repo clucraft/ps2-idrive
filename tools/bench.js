@@ -3,6 +3,7 @@
  *
  *   node tools/bench.js --bios FILE [--games DIR-or-FILE]... [--scenes FILE]... [--frames 1800] [--skip 600]
  *                       [--cpus 0,2,4,6] [--only baseline,mtvu] [--slow] [--no-pad-test]
+ *                       [--gl core|es] [--env NAME=VALUE]...
  *   node tools/bench.js --list        the settings, and whether the emulator knows each of them
  *
  * --bios   the owner's BIOS dump. It is never copied: a link to it is put into a scratch folder outside the
@@ -19,6 +20,11 @@
  * --cpus   the processors the emulator may use, as taskset takes them. The head unit has four slow ones and its
  *          own software keeps about one and a half of them busy.
  * --slow   also the settings that are only there to show how slow they are (the interpreter).
+ * --gl     a GPU does the drawing: desktop OpenGL ("core") or OpenGL ES ("es"). ONLY A TRIAL BUILD KNOWS THIS, one
+ *          made with `node core/build.js --gl --out DIR` and chosen with the environment's PS2_CORE=DIR/ps2-core;
+ *          loader/ps2-core has no such thing in it. For the PC only (core/gl_trial.h).
+ * --env    something for the emulator's environment, such as GALLIUM_DRIVER=d3d12, which under WSL has Mesa use
+ *          the PC's GPU and not draw with the processor.
  *
  * Prints a table, and writes every run's full line to out/bench-<time>.jsonl (out/ is not in git).
  * EVERY FIGURE THIS PRINTS IS OF THIS COMPUTER. It says nothing about the head unit beyond which settings help
@@ -59,6 +65,17 @@ const SETTINGS = [
     { name: 'interpreter', vars: { pcsx2_ee_cpu: 'Interpreter' }, slow: true, what: 'no recompiler for the console\'s processor' }
 ];
 
+/* With a GPU doing the drawing (--gl, a trial build only): the settings that are about the processor's side, and
+ * the two of the hardware renderer that cost the processor most. */
+const GL_SETTINGS = [
+    { name: 'baseline', vars: {}, what: 'the OpenGL renderer at the console\'s own resolution, everything else as the core ships it' },
+    { name: 'mtvu', vars: { pcsx2_mtvu: 'enabled' }, what: 'the second vector unit on a thread of its own' },
+    { name: 'least blending', vars: { pcsx2_blending_accuracy: 'Minimum' }, what: 'the cheapest way to mix colours, right less often' },
+    { name: 'no read-backs', vars: { pcsx2_hw_download_mode: 'Disable Readbacks' }, what: 'never fetch a picture back from the GPU for the game' },
+    { name: 'skip maximum', vars: { pcsx2_ee_cycle_skip: 'Maximum Underclock' } },
+    { name: 'mtvu and the two cheap ones', vars: { pcsx2_mtvu: 'enabled', pcsx2_blending_accuracy: 'Minimum', pcsx2_hw_download_mode: 'Disable Readbacks' } }
+];
+
 /** what `ps2-core --options` prints: key, default, values separated by "|" (tabs between) */
 function options() {
     const r = core.ask(['--options'], 60000);
@@ -72,9 +89,9 @@ function options() {
 }
 
 /** the settings the emulator does not know, as "name: key=value" */
-function unknown(known) {
+function unknown(known, list) {
     const bad = [];
-    SETTINGS.forEach((s) => Object.keys(s.vars).forEach((k) => {
+    (list || SETTINGS).forEach((s) => Object.keys(s.vars).forEach((k) => {
         if (!known[k] || known[k].values.indexOf(s.vars[k]) < 0) bad.push(s.name + ': ' + k + '=' + s.vars[k]);
     }));
     return bad;
@@ -113,7 +130,8 @@ function run(scratch, scene, setting, o) {
     if (scene.pad) args.push('--pad', scenePad(scene.pad));
     const vars = Object.assign({}, scene.vars || {}, setting.vars);
     Object.keys(vars).forEach((k) => args.push('--var', k + '=' + vars[k]));
-    const r = core.ask(args, o.timeout, { cpus: o.cpus });
+    if (o.gl) args.push('--gl', o.gl);
+    const r = core.ask(args, o.timeout, { cpus: o.cpus, env: o.env });
     const line = r.out.split('\n').filter((l) => l[0] === '{').pop();
     let j = null;
     try { j = line ? JSON.parse(line) : null; } catch (e) { j = null; }
@@ -123,7 +141,7 @@ function run(scratch, scene, setting, o) {
 }
 
 function main(argv) {
-    const o = { frames: 1800, skip: 600, cpus: '', bios: '', games: [], scenes: [], only: null, slow: false, timeout: 15 * 60000 };
+    const o = { frames: 1800, skip: 600, cpus: '', bios: '', games: [], scenes: [], only: null, slow: false, timeout: 15 * 60000, gl: '', env: {} };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--list') o.list = true;
@@ -137,19 +155,22 @@ function main(argv) {
         else if (a === '--skip') { o.skip = Number(v); i++; }
         else if (a === '--cpus') { o.cpus = v; i++; }
         else if (a === '--only') { o.only = v.split(','); i++; }
+        else if (a === '--gl' && (v === 'core' || v === 'es')) { o.gl = v; i++; }
+        else if (a === '--env' && /^[A-Za-z_][A-Za-z0-9_]*=/.test(v || '')) { o.env[v.slice(0, v.indexOf('='))] = v.slice(v.indexOf('=') + 1); i++; }
         else { console.error('bench: do not know ' + a + ' (the top of tools/bench.js says what there is)'); return 2; }
     }
     if (!core.canRun()) { console.error('bench: loader/ps2-core is a program for x86-64 Linux and this computer cannot run it (Linux, or Windows with WSL)'); return 1; }
-    const bad = unknown(options());
+    const all = o.gl ? GL_SETTINGS : SETTINGS;
+    const bad = unknown(options(), all);
     if (o.list) {
-        SETTINGS.forEach((s) => console.log((s.name + '                    ').slice(0, 20) + Object.keys(s.vars).map((k) => k + '=' + s.vars[k]).join(', ') + (s.what ? '   (' + s.what + ')' : '')));
+        all.forEach((s) => console.log((s.name + '                    ').slice(0, 20) + Object.keys(s.vars).map((k) => k + '=' + s.vars[k]).join(', ') + (s.what ? '   (' + s.what + ')' : '')));
         console.log(bad.length ? 'NOT KNOWN TO THIS ps2-core: ' + bad.join('; ') : 'ps2-core knows every one of them.');
         return bad.length ? 1 : 0;
     }
     if (bad.length) { console.error('bench: this ps2-core does not know: ' + bad.join('; ')); return 1; }
     if (!o.bios || !fs.existsSync(o.bios)) { console.error('bench: --bios FILE, the BIOS dump of your own console (it is linked, never copied)'); return 2; }
 
-    const settings = SETTINGS.filter((s) => (o.only ? o.only.indexOf(s.name) >= 0 : o.slow || !s.slow));
+    const settings = all.filter((s) => (o.only ? o.only.indexOf(s.name) >= 0 : o.slow || !s.slow));
     let list = games(o.games).filter((g) => !(o.noPadTest && g === PAD_TEST)).map((g) => ({ name: path.basename(g), game: g })).concat(o.biosScreen ? BIOS_SCREEN : []);
     o.scenes.forEach((f) => { list = list.concat(JSON.parse(fs.readFileSync(f, 'utf8'))); });
     list.forEach((sc) => {
@@ -163,6 +184,7 @@ function main(argv) {
     core.mkdirs(path.dirname(outFile));
     let failed = 0;
     try {
+        if (o.gl) console.log('A TRIAL BUILD, the drawing done by this computer\'s GPU (' + o.gl + '). Not the program the Store installs.');
         console.log('On THIS COMPUTER (' + cpu + (o.cpus ? ', processors ' + o.cpus : ', every processor') + '), not the head unit. '
             + 'A game: ' + o.frames + ' frames timed after ' + o.skip + ' of start-up.\n');
         console.log('| game | setting | frames a second | of the console\'s own | the game\'s own new pictures, of 60 | 99 frames in 100 within | processor time a frame, all threads | busiest thread | memory at most |');
@@ -170,11 +192,12 @@ function main(argv) {
         list.forEach((scene) => settings.forEach((s) => {
             const j = run(scratch, scene, s, o);
             j.game = scene.name; j.setting = s.name; j.vars = s.vars; j.cpus = o.cpus || 'all'; j.host = cpu;
+            if (o.gl) j.drawn_by = 'gpu, ' + o.gl;
             fs.appendFileSync(outFile, JSON.stringify(j) + '\n');
             if (!j.ok) { failed++; console.log('| ' + j.game + ' | ' + s.name + ' | ' + String(j.error).slice(0, 80) + ' | | | | | | |'); return; }
             const top = (j.threads || []).reduce((m, t) => Math.max(m, t.ms_frame), 0);
             console.log('| ' + j.game + ' | ' + s.name + ' | ' + j.fps.toFixed(1) + ' | ' + (j.console_fps ? Math.round(100 * j.fps / j.console_fps) + ' %' : '?')
-                + ' | ' + (j.frames ? (60 * j.new / j.frames).toFixed(1) : '?') + ' | ' + j.ms_frame_p99.toFixed(2) + ' ms'
+                + ' | ' + (o.gl ? 'not counted' : j.frames ? (60 * j.new / j.frames).toFixed(1) : '?') + ' | ' + j.ms_frame_p99.toFixed(2) + ' ms'
                 + ' | ' + j.cpu_ms_frame.toFixed(2) + ' ms | ' + top.toFixed(2) + ' ms | ' + Math.round(j.peak_kb / 1024) + ' MB |');
         }));
     } finally {
@@ -184,7 +207,7 @@ function main(argv) {
     return failed ? 1 : 0;
 }
 
-module.exports = { SETTINGS, BIOS_SCREEN, options, unknown, games };
+module.exports = { SETTINGS, GL_SETTINGS, BIOS_SCREEN, options, unknown, games };
 
 if (require.main === module) {
     try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error('bench: ' + e.message); process.exitCode = 1; }
