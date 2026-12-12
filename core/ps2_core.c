@@ -335,12 +335,20 @@ static void var_put(const char *key, const char *value, int set)
     if (set) v->set = 1;
 }
 
+/* The shape the frame file's pictures are made in: 0 x 0 leaves them as the console drew them. */
+static unsigned shape_w, shape_h;
+
 static void var_line(const char *kv, int set)
 {
     char key[64];
     const char *eq = strchr(kv, '=');
     size_t n;
     if (!eq) return;
+    if (!strncmp(kv, "ps2_shape=", 10)) {               /* ours, not the emulator's: "960x720", or "0x0" */
+        unsigned a = 0, b = 0;
+        if (sscanf(eq + 1, "%ux%u", &a, &b) == 2 && a <= 8192 && b <= 8192) { shape_w = a; shape_h = b; }
+        return;
+    }
     n = (size_t)(eq - kv);
     if (n >= sizeof(key)) return;
     memcpy(key, kv, n);
@@ -520,6 +528,8 @@ static void ff_close(int gone)
     ff_map = 0;
 }
 
+/* A new size is a new file: the renderer keeps the file it opened, and the app names it again when it sees
+ * another file under the name. */
 static int ff_open(unsigned w, unsigned h)
 {
     size_t frame = (size_t)w * h * 3 / 2, map = sizeof(struct mgvf_head) + frame * MGVF_SLOTS;
@@ -527,26 +537,23 @@ static int ff_open(unsigned w, unsigned h)
     unsigned i;
     void *m;
 
-    if (w < MGVF_MIN_SIDE || h < MGVF_MIN_SIDE || w > MGVF_MAX_SIDE || h > MGVF_MAX_SIDE || map > MGVF_APP_LIMIT) {
+    if (w < MGVF_MIN_SIDE || h < MGVF_MIN_SIDE || w > MGVF_MAX_SIDE || h > MGVF_MAX_SIDE || (size_t)w * h * 3 > MGVF_APP_LIMIT) {
         note("a picture of %ux%u does not fit the frame file", w, h);
         return -1;
     }
-    if (ff_fd < 0) {
-        /* /dev/shm is everybody's: never follow a link, and take only a plain file of our own */
-        ff_fd = open(ff_path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
-        if (ff_fd < 0) { note("cannot open the frame file %s: %s", ff_path, strerror(errno)); return -1; }
-        if (fstat(ff_fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1) {
-            note("the frame file %s is not a plain file of ours", ff_path);
-            close(ff_fd);
-            ff_fd = -1;
-            return -1;
-        }
-    } else if (ff_head) {
-        __atomic_store_n(&ff_head->magic, 0, __ATOMIC_RELEASE);
-        munmap(ff_head, ff_map);
-        ff_head = NULL;
+    ff_close(1);
+    /* /dev/shm is everybody's: never follow a link, and take only a plain file of our own, made here */
+    unlink(ff_path);
+    ff_fd = open(ff_path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (ff_fd < 0) { note("cannot make the frame file %s: %s", ff_path, strerror(errno)); return -1; }
+    if (fstat(ff_fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid() || st.st_nlink != 1) {
+        note("the frame file %s is not a plain file of ours", ff_path);
+        close(ff_fd);
+        ff_fd = -1;
+        return -1;
     }
-    if (ftruncate(ff_fd, 0) != 0 || ftruncate(ff_fd, (off_t)map) != 0) {
+    /* the renderer is root and reads what it likes; the app, another user, only has to see that the file is there */
+    if (ftruncate(ff_fd, (off_t)map) != 0) {
         note("cannot size the frame file %s: %s", ff_path, strerror(errno));
         ff_close(1);
         return -1;
@@ -594,21 +601,13 @@ static const uint32_t *row_xrgb(const void *data, size_t pitch, unsigned y, unsi
     return tmp;
 }
 
-/* BT.601, full range, in whole numbers of 1/256: Y = 77 R + 150 G + 29 B; U and V from the mean of four pixels. */
-static void ff_write(const void *data, unsigned w, unsigned h, size_t pitch)
+/* BT.601, full range, in whole numbers of 1/256: Y = 77 R + 150 G + 29 B; U and V from the mean of four pixels.
+ * w and h even; the three planes one after the other at py. */
+static void to_i420(const void *data, unsigned w, unsigned h, size_t pitch, uint8_t *py)
 {
     static uint32_t tmp[2][MAX_W];
-    unsigned next, x, y;
-    uint8_t *py, *pu, *pv;
-
-    w &= ~1u;
-    h &= ~1u;
-    if (ff_failed) return;
-    if ((!ff_head || w != ff_w || h != ff_h) && ff_open(w, h) != 0) { ff_failed = 1; return; }
-    next = (ff_head->slot + 1) % MGVF_SLOTS;
-    py = (uint8_t *)(ff_head + 1) + ff_frame * next;
-    pu = py + (size_t)w * h;
-    pv = pu + (size_t)(w / 2) * (h / 2);
+    uint8_t *pu = py + (size_t)w * h, *pv = pu + (size_t)(w / 2) * (h / 2);
+    unsigned x, y;
     for (y = 0; y < h; y += 2) {
         const uint32_t *s0 = row_xrgb(data, pitch, y, w, tmp[0]);
         const uint32_t *s1 = row_xrgb(data, pitch, y + 1, w, tmp[1]);
@@ -626,6 +625,88 @@ static void ff_write(const void *data, unsigned w, unsigned h, size_t pitch)
             *pu++ = (uint8_t)(((-43 * r - 85 * g + 128 * bl + 128) >> 8) + 128);
             *pv++ = (uint8_t)(((128 * r - 107 * g - 21 * bl + 128) >> 8) + 128);
         }
+    }
+}
+
+/* One plane of bytes made wider or higher (never both, never smaller): each new byte is the two old ones it lies
+ * between, mixed by how near it is to each. */
+static void plane_stretch(const uint8_t *src, unsigned sw, unsigned sh, uint8_t *dst, unsigned dw, unsigned dh)
+{
+    unsigned x, y;
+    if (dw == sw && dh == sh) { memcpy(dst, src, (size_t)sw * sh); return; }
+    if (dh != sh) {                                     /* higher: rows mixed, a run of bytes at a time */
+        for (y = 0; y < dh; y++) {
+            uint32_t at = dh > 1 ? (uint32_t)(((uint64_t)y * (sh - 1) << 8) / (dh - 1)) : 0;
+            unsigned r0 = at >> 8, f = at & 255u, r1 = r0 + 1 < sh ? r0 + 1 : r0;
+            const uint8_t *a = src + (size_t)r0 * sw, *b = src + (size_t)r1 * sw;
+            uint8_t *d = dst + (size_t)y * dw;
+            if (!f) memcpy(d, a, sw);
+            else for (x = 0; x < sw; x++) d[x] = (uint8_t)((a[x] * (256u - f) + b[x] * f + 128u) >> 8);
+        }
+        return;
+    }
+    {                                                   /* wider: where each new byte comes from, worked out once a row width */
+        static uint16_t from[MGVF_MAX_SIDE], mix[MGVF_MAX_SIDE];
+        static unsigned for_sw, for_dw;
+        if (for_sw != sw || for_dw != dw) {
+            for (x = 0; x < dw; x++) {
+                uint32_t at = dw > 1 ? (uint32_t)(((uint64_t)x * (sw - 1) << 8) / (dw - 1)) : 0;
+                from[x] = (uint16_t)(at >> 8);
+                mix[x] = (uint16_t)(at & 255u);
+            }
+            for_sw = sw;
+            for_dw = dw;
+        }
+        for (y = 0; y < sh; y++) {
+            const uint8_t *a = src + (size_t)y * sw;
+            uint8_t *d = dst + (size_t)y * dw;
+            for (x = 0; x < dw; x++) {
+                unsigned i = from[x], f = mix[x], j = i + 1 < sw ? i + 1 : i;
+                d[x] = (uint8_t)((a[i] * (256u - f) + a[j] * f + 128u) >> 8);
+            }
+        }
+    }
+}
+
+/* The size the frame file's pictures get. The renderer keeps a picture's shape when it fits it into its place, so
+ * a picture that is to fill a place of another shape (a TV's four to three, or wider: the setting "Picture width")
+ * has to be made in that shape here. Only ever wider or higher than the console drew it, so nothing is lost. */
+static void ff_size(unsigned w, unsigned h, unsigned *ow, unsigned *oh)
+{
+    *ow = w;
+    *oh = h;
+    if (!shape_w || !shape_h) return;
+    if ((uint64_t)h * shape_w >= (uint64_t)w * shape_h) *ow = (unsigned)(((uint64_t)h * shape_w + shape_h / 2) / shape_h);
+    else *oh = (unsigned)(((uint64_t)w * shape_h + shape_w / 2) / shape_w);
+    *ow = (*ow + 1) & ~1u;
+    *oh = (*oh + 1) & ~1u;
+    /* too wide for the frame file (a very wide place for a high picture): as wide as it may be; the shape gives way */
+    if (*ow > MGVF_MAX_SIDE) *ow = MGVF_MAX_SIDE;
+    if (*oh > MGVF_MAX_SIDE) *oh = MGVF_MAX_SIDE;
+    while ((size_t)*ow * *oh * 3 > MGVF_APP_LIMIT && *ow > w) *ow -= 2;
+}
+
+static void ff_write(const void *data, unsigned w, unsigned h, size_t pitch)
+{
+    static uint8_t *own;                                /* the picture as the console drew it, when it is stretched */
+    unsigned next, ow, oh;
+    uint8_t *slot;
+
+    w &= ~1u;
+    h &= ~1u;
+    if (ff_failed) return;
+    ff_size(w, h, &ow, &oh);
+    if ((!ff_head || ow != ff_w || oh != ff_h) && ff_open(ow, oh) != 0) { ff_failed = 1; return; }
+    next = (ff_head->slot + 1) % MGVF_SLOTS;
+    slot = (uint8_t *)(ff_head + 1) + ff_frame * next;
+    if (ow == w && oh == h) to_i420(data, w, h, pitch, slot);
+    else {
+        if (!own && !(own = malloc((size_t)MAX_W * MAX_H * 3 / 2))) { ff_failed = 1; return; }
+        to_i420(data, w, h, pitch, own);
+        plane_stretch(own, w, h, slot, ow, oh);
+        plane_stretch(own + (size_t)w * h, w / 2, h / 2, slot + (size_t)ow * oh, ow / 2, oh / 2);
+        plane_stretch(own + (size_t)w * h + (size_t)(w / 2) * (h / 2), w / 2, h / 2,
+                      slot + (size_t)ow * oh + (size_t)(ow / 2) * (oh / 2), ow / 2, oh / 2);
     }
     __atomic_store_n(&ff_head->slot, next, __ATOMIC_RELEASE);
     __atomic_store_n(&ff_head->seq, ff_head->seq + 1, __ATOMIC_RELEASE);
@@ -1113,6 +1194,10 @@ static void on_fatal(int sig)
 }
 
 static void on_term(int sig) { (void)sig; want_exit = 1; }
+/* The loader watches the head unit's temperature. Too hot, it says so (SIGUSR1) and the game is held here, with
+ * a line for the app, until the loader says it has cooled (SIGUSR2). */
+static volatile sig_atomic_t too_hot;
+static void on_heat(int sig) { too_hot = sig == SIGUSR1; }
 static void on_alarm(int sig) { (void)sig; _exit(0); }
 
 /* No core dump, and a fatal signal ends the program plainly.
@@ -1149,6 +1234,10 @@ static void be_careful(void)
     sa.sa_handler = on_term;
     sa.sa_flags = 0;
     sigaction(SIGTERM, &sa, NULL);
+    sa.sa_handler = on_heat;
+    sigaction(SIGUSR1, &sa, NULL);
+    sigaction(SIGUSR2, &sa, NULL);
+    sa.sa_handler = on_term;
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGHUP, &sa, NULL);
     sa.sa_handler = on_alarm;
@@ -1323,6 +1412,24 @@ static void threads_look(int phase, int second)
         if (second) t->ns1 = ns; else t->ns0 = t->ns1 = ns;
     }
     if (d) closedir(d);
+}
+
+/* Each thread's share of the time since this was last asked, in hundredths of one processor, for the app's panel:
+ * [["main",35],["load",62],...], those of 2 and more, by when the thread first appeared (see above). */
+static void threads_json(char *buf, size_t size, int64_t span_ns)
+{
+    static int64_t prev[sizeof(threads) / sizeof(threads[0])];
+    int i, o = 0, any = 0;
+    for (i = 0; i < (int)(sizeof(threads) / sizeof(threads[0])); i++) prev[i] = i < n_threads ? threads[i].ns1 : 0;
+    threads_look(3, 1);
+    o += snprintf(buf + o, size - (size_t)o, "[");
+    for (i = 0; i < n_threads && o < (int)size - 24; i++) {
+        int pct = span_ns > 0 ? (int)((double)(threads[i].ns1 - prev[i]) * 100.0 / (double)span_ns) : 0;
+        if (!threads[i].here || pct < 2) continue;
+        if (pct > 100) pct = 100;                       /* (a thread's first second counts all it used before) */
+        o += snprintf(buf + o, size - (size_t)o, "%s[\"%s\",%d]", any++ ? "," : "", phase_name[threads[i].phase], pct);
+    }
+    snprintf(buf + o, size - (size_t)o, "]");
 }
 
 static long mem_kb(const char *what)
@@ -1584,6 +1691,9 @@ int main(int argc, char **argv)
     long bench_n = -1, bench_skip = 0;
     int64_t stat_at, run_ns = 0, cpu_at;
     unsigned long f0 = 0, o0 = 0, l0 = 0, late = 0, slips = 0;
+    unsigned long pace_run = 0, pace_out = 0, pace_late = 0;
+    int64_t pace_ns = 0, pace_cpu = 0;
+    int hot_said = 0;
 
     if (argc >= 2 && !strcmp(argv[1], "--version")) {
         printf("ps2-core %d %s %s\n", PROTO, CORE_NAME, REV);
@@ -1744,8 +1854,15 @@ int main(int argc, char **argv)
     }
 #ifdef PS2_CORE_GL
     if (gl_want && gl_begin() != 0) {
-        dprintf(out_fd, "{\"ok\":false,\"error\":\"no GPU context for the emulator\"}\n");
-        _exit(3);
+        if (bench_n >= 0) {
+            dprintf(out_fd, "{\"ok\":false,\"error\":\"no GPU context for the emulator\"}\n");
+            _exit(3);
+        }
+        /* (4: the loader takes it to mean that this GPU does not serve, and has the processor draw from then on) */
+        note("no GPU context for the emulator");
+        q_text('g', "{\"ok\":false,\"error\":\"The GPU gave the emulator nothing to draw with. Start the game again: the processor draws it then\"}");
+        q_drain(2000);
+        _exit(4);
     }
 #endif
     threads_look(2, 0);
@@ -1790,7 +1907,12 @@ int main(int argc, char **argv)
             if (state_reap(0, &ok))
                 q_text('s', "{\"ok\":%s,\"bytes\":%lu}", ok ? "true" : "false", (unsigned long)(ok ? state_len + 16 : 0));
         }
-        if (running && t >= next_frame) {
+        if ((int)too_hot != hot_said) {
+            hot_said = (int)too_hot;
+            note(hot_said ? "the head unit is too hot: the game is held until it has cooled" : "cooled: the game goes on");
+            next_frame = t;
+        }
+        if (running && !hot_said && t >= next_frame) {
             int64_t a, behind = t - next_frame;
             if (swap_to >= 0 && --swap_in <= 0) {
                 if (dc.set_image_index) dc.set_image_index((unsigned)swap_to);
@@ -1814,13 +1936,25 @@ int main(int argc, char **argv)
         if (t - stat_at >= 1000000000LL) {
             double sec = (double)(t - stat_at) / 1e9;
             int64_t c = cpu_ns();
+            char th[400];
+            threads_json(th, sizeof(th), t - stat_at);
+            fflush(NULL);                               /* what the emulator wrote to a memory card reaches its file */
             /* busy: the share of the second this thread spent in the emulator. cpu: what all the threads together
              * used, in hundredths of one processor (the head unit has four) */
             q_text('t', "{\"run\":%d,\"fps\":%.1f,\"shown\":%.1f,\"lost\":%lu,\"busy\":%d,\"cpu\":%d,\"late\":%lu,\"slips\":%lu,"
-                        "\"w\":%u,\"h\":%u,\"queue\":%lu,\"nosound\":%lu,\"want\":%.2f,\"kb\":%ld}",
+                        "\"w\":%u,\"h\":%u,\"queue\":%lu,\"nosound\":%lu,\"want\":%.2f,\"kb\":%ld,\"hot\":%d,\"th\":%s}",
                    running, (double)(frames_run - f0) / sec, (double)(frames_out - o0) / sec, frames_lost - l0,
                    (int)((double)run_ns * 100.0 / (double)(t - stat_at)), (int)((double)(c - cpu_at) * 100.0 / (double)(t - stat_at)),
-                   late, slips, last_w, last_h, (unsigned long)q_bytes, lost_sound, core_fps, mem_kb("VmRSS"));
+                   late, slips, last_w, last_h, (unsigned long)q_bytes, lost_sound, core_fps, mem_kb("VmRSS"), hot_said, th);
+            /* every fifteen seconds a line for the loader's log, which puts the head unit's temperature beside it */
+            pace_run += frames_run - f0; pace_out += frames_out - o0; pace_late += late; pace_ns += t - stat_at; pace_cpu += c - cpu_at;
+            if (pace_ns >= 15000000000LL) {
+                if (pace_run)
+                    fprintf(stderr, "ps2-core: pace %.1f of %.2f a second, %.1f shown, %lu late, all threads %d, %ld MB, last second %s\n",
+                            (double)pace_run * 1e9 / (double)pace_ns, core_fps, (double)pace_out * 1e9 / (double)pace_ns, pace_late,
+                            (int)((double)pace_cpu * 100.0 / (double)pace_ns), mem_kb("VmRSS") / 1024, th);
+                pace_run = pace_out = pace_late = 0; pace_ns = pace_cpu = 0;
+            }
             f0 = frames_run; o0 = frames_out; l0 = frames_lost;
             late = 0; slips = 0; run_ns = 0;
             stat_at = t;
@@ -1829,7 +1963,7 @@ int main(int argc, char **argv)
         if (q_flush() < 0) { app_gone = 1; break; }
 
         t = now_ns();
-        wait = running ? next_frame - t : 200LL * 1000000LL;
+        wait = running && !hot_said ? next_frame - t : 200LL * 1000000LL;
         if (wait > 200LL * 1000000LL) wait = 200LL * 1000000LL;
         if (wait < 0) wait = 0;
         p[0].fd = 0; p[0].events = POLLIN; p[0].revents = 0;

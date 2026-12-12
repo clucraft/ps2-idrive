@@ -92,6 +92,15 @@ function drop(dir) {
     if (/^\/tmp\/ps2-scratch\.[A-Za-z0-9]{6}$/.test(dir)) sh('rm -rf ' + q(dir));
 }
 
+/** On Windows: keeps WSL awake until the returned function is called. WSL shuts down when nothing has run in it
+ * for a minute, and its next start empties /tmp: a scratch folder made before would be gone. */
+function hold() {
+    if (!WIN) return () => {};
+    const child = require('child_process').spawn('wsl.exe', ['-e', 'sleep', '86400'], { stdio: 'ignore', windowsHide: true });
+    child.on('error', () => {});
+    return () => { try { child.kill(); } catch (e) { /* gone */ } };
+}
+
 /** make a folder and those above it (Node 8 has no { recursive: true }) */
 function mkdirs(dir) {
     const d = path.resolve(dir);
@@ -100,4 +109,4 @@ function mkdirs(dir) {
     try { fs.mkdirSync(d); } catch (e) { if (e.code !== 'EEXIST') throw e; }
 }
 
-module.exports = { BIN, GL_BIN, ROOT, command, present, canRun, ask, wslPath, seen, sh, q, scratch, drop, mkdirs };
+module.exports = { BIN, GL_BIN, ROOT, command, present, canRun, ask, wslPath, seen, sh, q, scratch, drop, hold, mkdirs };

@@ -2,45 +2,90 @@
 
 An attempt to run PlayStation 2 games on the centre display of a BMW with iDrive 7 (the MGU head unit), for cars whose head unit is rooted and runs the [MGU Store](https://github.com/robertnisipeanu/mgu-store). The fourth of a family, after [nes-idrive](https://github.com/clucraft/nes-idrive), [snes-idrive](https://github.com/clucraft/snes-idrive) and [ps1-idrive](https://github.com/clucraft/ps1-idrive).
 
-> **Nothing here has run on a car. The figures from the PC say the emulator as built here (it draws on the processor) will be too slow, and that with the head unit's GPU doing the drawing it would be at the edge.** As of 2026-12-11 this repository holds the brief for the work, what was read before building, an emulator built as one program for the head unit's kind of processor (`ps2-core`: LRPS2 with a small frontend), a test program for the console (Pad Test), and the scripts that build, check and time them. On the PC, with the owner's BIOS and his dump of Grand Theft Auto III, the emulator plays the game, and its scenes have been timed under 18 settings, and again with a GPU drawing. [docs/STATUS.md](docs/STATUS.md) has the figures and says exactly what ran where.
+> **Nothing here has run on a car.** As of 2026-12-12 there is an app and its game loader, built the way the MGU Store installs them and tried on a PC: the app plays this project's test program and a disc from a "USB stick" through the real loader and the real emulator, and the tests pass on the PC's Node and on the Node the head unit has. **Whether the head unit is fast enough is not known.** The figures from the PC say: not with its processor doing the drawing, and at the edge if its graphics chip can do it, which nobody has tried. [docs/STATUS.md](docs/STATUS.md) has the figures and says exactly what ran where.
 
 ## Will it work?
 
-Not with the emulator as it is built here, and perhaps with the GPU. Both are estimates from a PC, not measurements on the car.
+Probably not well, and perhaps with the graphics chip. Both are estimates from a PC, not measurements on the car.
 
-- **With the software renderer** (the processor draws; this is what `loader/ps2-core` has), a street with traffic in Grand Theft Auto III runs at 2.7 times a PlayStation 2's speed on four cores of a Ryzen 7 9800X3D, in rain at 1.9 times, and beside a car whose engine smokes at 1.0. The head unit's cores are estimated at a fifth to a seventh of those, and its own software keeps one and a half of the four busy. That comes to **about half speed in the street** on the head unit, and less wherever the screen fills with smoke or rain. (An earlier version of this page said 82% of a console's speed for a busy street on the PC. That scene was the smoking car.)
-- **With a GPU doing the drawing** (a trial build, on the PC only), the processor's share is 4.4 to 6.1 ms a frame whatever is on the screen. By the same estimate that is one and a half to two and a half of the head unit's cores, with the busiest thread at or just under a frame's time: **the edge of full speed, with nothing to spare**. Whether the head unit's small GPU and its graphics library can run that renderer, and what is left of the HMI's smoothness when they do, no PC can say. Nothing touches the car's GPU before a plain probe has passed and the owner has said yes.
+- **With the processor drawing** (the emulator's software renderer, `ps2-core`), a street with traffic in Grand Theft Auto III runs at 2.7 times a PlayStation 2's speed on four cores of a Ryzen 7 9800X3D, in rain at 1.9 times, and beside a car whose engine smokes at 1.0. The head unit's cores are estimated at a fifth to a seventh of those, and its own software keeps one and a half of the four busy. That comes to **about half speed in the street** on the head unit, and less wherever the screen fills with smoke or rain.
+- **With a graphics chip drawing** (the emulator's OpenGL renderer, `ps2-core-gl`), the processor's share on the PC is 4.4 to 6.1 ms a frame whatever is on the screen. By the same estimate that is one and a half to two and a half of the head unit's cores, with the busiest thread at or just under a frame's time: **the edge of full speed, with nothing to spare**. Whether the head unit's small graphics chip and its graphics library can run that renderer, and what is left of the car's own screen's smoothness when they do, no PC can say.
 
-[docs/STATUS.md](docs/STATUS.md) has the tables.
+For scale:
 
 - PCSX2, the reference PS2 emulator, [asks for](https://pcsx2.net/docs/setup/requirements) a PassMark single-thread score of 1500 at the least, and about 1200 for some launch-era and 2D games.
 - The head unit's processor is an Intel Atom A3960: four cores at 1.9 GHz, turbo off, no AVX. PassMark does not list it. The same cores in the Atom x7-E3950 [score 727](https://www.cpubenchmark.net/compare/2893vs2886/Intel-Atom-x7-E3950-vs-Intel-Pentium-N4200).
-- The head unit's own interface keeps about one and a half of those four cores busy.
 
-So the work is set up to measure first. The first thing meant for the car is a small benchmark that reports frames a second, processor load, memory and temperature from the head unit itself. The app is built only if those figures justify it.
+The brief for this work asked for a small benchmark on the car before any app. The owner chose to skip it and build the app; the app's own panel shows the pace and the load beside the picture, and its log has the temperature, so the first game played on the car gives the benchmark's figures.
+
+## What it does
+
+As built, and as tried on a PC. [loader/README.md](loader/README.md) has the detail.
+
+- **Games from a USB stick**, in a folder `ps2`: `.iso`, `.chd`, `.cso`, or a `.cue` with its `.bin`. Played from the stick, never copied. A game is believed by what it begins with; the disc's own id stands beside its name; a PlayStation disc is refused with a line that names the PS1 app.
+- **Your own console's BIOS** is needed and is not here. It reaches the head unit in `ps2/bios/` on the stick or through the phone's page, and the app says in plain words when none is there.
+- **From a phone**, by a QR code on the car's screen: the BIOS, memory cards (in and back out), covers, and a game if it is small. The head unit lets all four loaders of this family keep about 390 MB together.
+- **A gamepad on a cable**: an Xbox One or Series pad, or a PS5 pad, as a DualShock 2. The iDrive controller steers the menus, BACK returns to the menu and the game is kept. Touch buttons beside the picture.
+- **The picture** as high as the screen, in three widths: as on a TV (4:3), wider (16:9), the whole screen. Nothing is upscaled.
+- **Who draws**: the processor, or, with a setting that is off as it comes, the head unit's graphics chip. Switched on, the chip is first asked what it can do, and only draws if the answer is enough.
+- **The pace on the screen**: "N of 60 a second", and the load of the emulator's threads. Settings that trade looks for speed, named in plain words.
+- **Sound** on the car's speakers, in place of the radio; a setting switches it off.
+- **A memory card for each game**, 8 MB in the format PCSX2 reads, kept packed. **Where the game played last was left** is kept too: written when the game is left, never on a timer.
+- **Parked only**, by default: the game waits while the car moves. **The game is held when the head unit gets hot** (95 C), and goes on when it has cooled.
+
+The app's pages, drawn on a PC from made-up games (`npm run shots`); no head unit has shown them:
+
+![The games as a shelf of cards with their covers: the one played last in a wide card at the left with Continue and Start over, more cards to its right, the letters the titles begin with below](docs/tabs-games.png)
+
+| | |
+|---|---|
+| ![Add games: the code to scan, a file on its way, and what came in](docs/tabs-add.png) | ![The settings in two columns, by group](docs/tabs-settings.png) |
+
+## What has run where
+
+| | |
+|---|---|
+| **On the car** | **Nothing.** |
+| On the PC (Windows 11, the Linux programs in WSL2), 2026-12-11 and 12 | The emulator alone: this project's Pad Test, the BIOS's own screens, and the owner's dump of Grand Theft Auto III, played by script and timed under 18 settings with the processor drawing and six with a GPU drawing. The app and the loader: the tests on the PC's Node and on Node 8.17; Pad Test and a small test disc played through the real loader with the owner's BIOS; the app in the kit's PC emulator. With the graphics library's software driver standing in for a graphics chip |
+| Not tried anywhere | A real graphics chip. The picture through the head unit's renderer. The loader as root. A real gamepad, phone or loudspeaker with this project. A game that saves onto its memory card through the loader |
 
 ## What is here
 
 | File | What it is |
 |---|---|
-| [PROMPT.md](PROMPT.md) | The kickoff prompt for Claude Code: the goal, what the sibling projects already provide, what a PS2 changes, the benchmark gate, and what the finished app should do (games from a USB stick or a phone, Xbox and PS5 pads on a cable, picture, sound, saves). |
-| [CLAUDE.md](CLAUDE.md) | Standing notes Claude Code loads by itself in this repository: the rules for working on the car, what is known about the head unit and where each fact comes from, where things are in the sibling repositories, and the conventions they share. |
-| [docs/RECON.md](docs/RECON.md) | What was read before anything was built: the sibling projects, the Store's rules, three emulators at pinned commits. Every fact is marked with where it comes from. |
-| [docs/STATUS.md](docs/STATUS.md) | Where the work stands, the plan, the decisions made, and what waits on the owner. |
-| `tools/probe/` | Read-only batches for the head unit that use only the ten allowed commands, and the check that proves it on a PC. None has been run on the car for this project. |
-| `core/` | The emulator's frontend (`ps2_core.c`) and the script that builds `loader/ps2-core` from it and from LRPS2 (`vendor/lrps2`, a submodule) with zig: `npm run build:core`, and `npm run check:core` to see that the committed file is what the source gives. |
-| `padtest/` | Pad Test, a PlayStation 2 program written for this project: every button, both sticks, a tone, a frame counter. `npm run build:padtest` builds `loader/games/Pad_Test.elf` with the PS2SDK in a container. It needs a BIOS to run, like every PS2 program. |
-| `tools/bench.js` | Timed runs of the emulator on the PC under every setting worth knowing: `node tools/bench.js --bios FILE --games FOLDER`. The BIOS and the games are read where they are. |
-| `core/gl_trial.h` | **For trials on the PC only.** Gives the emulator's OpenGL renderer a GPU, in a second build that `node core/build.js --gl --out .cache/trial-gl` makes and that is never the file the Store installs. |
-| `tools/scene.js`, `tools/scenes/` | Plays a game to a place by a script, with nobody at the gamepad, and keeps the place, so a game is timed where it counts and not on its makers' signs. A recipe is one game's way in, written down: button presses, frame counts and what the console's clock shows, nothing of the game. |
-| `tools/check-elf.sh` | Reads every instruction in `ps2-core` and fails if one is not on the head unit's processor. |
-| `test/` | `npm test`, and `npm run test:node8` for the Node the head unit has. No BIOS, game or car needed. |
+| [PROMPT.md](PROMPT.md) | The brief for the work: the goal, what the sibling projects already provide, what a PS2 changes, the benchmark gate, and what the finished app should do. |
+| [CLAUDE.md](CLAUDE.md) | Standing notes for Claude Code in this repository: the rules for working on the car, what is known about the head unit, where things are in the sibling repositories, and the conventions they share. |
+| [docs/STATUS.md](docs/STATUS.md) | Where the work stands: the figures, what ran where, what was taken from ps1-idrive and what changed, the steps for the car with what each writes there and how it is undone, the decisions made, and what waits on the owner. |
+| [docs/RECON.md](docs/RECON.md) | What was read before anything was built. Every fact is marked with where it comes from. |
+| `app/` | The app, `clucraft_ps2`: ps1-idrive's, with a PS2's settings and a video layer for the picture. |
+| `loader/` | The game loader, `clucraft-ps2-loader`, a tool for the MGU Store: the service and its helpers, both emulator programs, the gamepad's and the sound's programs, the units. [Its README](loader/README.md) says what runs as whom. |
+| `store/` | The app as the Store installs it (`npm run build:store`). |
+| `core/` | The emulator's frontend (`ps2_core.c`) and the script that builds `loader/ps2-core` and `loader/ps2-core-gl` from it and from LRPS2 (`vendor/lrps2`, a submodule) with zig. `npm run check:core` and `npm run check:core:gl` say whether the committed files are what the source gives. |
+| `padtest/` | Pad Test, a PlayStation 2 program written for this project: every button, both sticks, a tone, a frame counter. It needs a BIOS to run, like every PS2 program. |
+| `vendor/idrive7-apps`, `patches/idrive7-apps/` | The app kit (a submodule) and the two patches `npm run setup` puts on it: ps1-idrive's for the PC emulator, and this project's, which adds the renderer's video operation. |
+| `tools/` | `bench.js`, `scene.js` and `scenes/`: timed runs of a game from kept places, reached by a written recipe. `emu.js`, `loader-dev.js`: the app and the loader on a PC. `check-elf.sh`: reads every instruction in the emulator programs and fails if one is not on the head unit's processor. `probe/`: read-only batches for the head unit; none has been run on the car for this project. |
+| `test/` | `npm test`, and `npm run test:node8` for the Node the head unit has. No BIOS, game or car needed; with `PS2_BIOS=<your own console's file>` the real emulator plays too. |
 | [NOTICE](NOTICE) | What is whose, and under which licence. The emulator is GPL-3.0-or-later; this project's own code is MIT. |
 | `.gitignore` | Keeps games, BIOS files, memory cards and probe output out of git. |
 
+## Trying it on a PC
+
+Windows with WSL2, or Linux. Node, zig 0.14.1 (as ps1-idrive fetches it) and Go for building; nothing but Node for the tests.
+
+```
+git clone --recurse-submodules https://github.com/clucraft/ps2-idrive.git
+cd ps2-idrive
+npm run setup
+npm test
+npm run test:node8
+npm run emu
+```
+
+`npm run emu` shows the app in the kit's emulator at `http://localhost:8077`, with the loader beside it. Name your own console's BIOS with `PS2_BIOS=<file>` and the real emulator plays Pad Test, and whatever lies under `.cache/media/<any name>/ps2/`. The BIOS is read where it lies and never copied.
+
 ## Starting the work
 
-On the Windows PC that has WSL2 and SSH to the car:
+How this repository was begun, on the Windows PC that has WSL2 and SSH to the car:
 
 ```
 git clone https://github.com/clucraft/nes-idrive.git
@@ -52,10 +97,10 @@ cd ps2-idrive
 claude
 ```
 
-Then paste the part of [PROMPT.md](PROMPT.md) below its line. Claude Code asks six questions first (which games, the BIOS and game dumps, the pads at hand, whether ps1-idrive has run on the car, room on the head unit, SSH), then reads and plans without touching the car.
+Then the part of [PROMPT.md](PROMPT.md) below its line.
 
 ## What it will not contain
 
-No game and no console BIOS is in this repository, and none may be added. A PS2 BIOS is the owner's own, dumped from his own console.
+No game and no console BIOS is in this repository or in anything it builds, and none may be added. A PS2 BIOS is the owner's own, dumped from a console he had; it is read where it lies on his PC and reaches the head unit on his stick or from his phone.
 
 "PlayStation" is a trademark of Sony Interactive Entertainment; BMW and iDrive are trademarks of BMW AG. This project is affiliated with neither.

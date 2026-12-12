@@ -1,0 +1,6 @@
+{
+  "id": "clucraft_ps2",
+  "version": "0.1.0",
+  "title": "PS2",
+  "description": "PlayStation 2 games on the iDrive, for when you're parked. Needs the PS2 game loader (the same source in the MGU Store), which keeps the games and runs the emulator, and your own console's BIOS file. Games are played from a USB stick (a folder \"ps2\"); a USB gamepad on a cable steers them. The head unit is slow for a PlayStation 2: the app says how fast each game runs."
+}

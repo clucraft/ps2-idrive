@@ -333,6 +333,31 @@ async function played() {
                 // the picture in it: the brightness of the left stick's dot and of the well beside it
                 const slot = Number(core.sh('dd if=' + core.q(ff) + ' bs=1 skip=' + (64 + h2.slot * 430080 + 244 * 640 + 256) + ' count=1 2>/dev/null | od -An -tu1'));
                 assert(slot > 200, 'the dot in the frame file is ' + slot);
+                // The renderer keeps a picture's shape, so the picture is made in the shape of its place on the screen:
+                // a TV's four to three is 640 x 480 (higher, nothing lost), 16 to 9 is 796 x 448 (wider). A new size
+                // is a new file, which the app names to the renderer again.
+                const ino = () => core.sh('stat -c %i ' + core.q(ff));
+                const i1 = ino();
+                g.send('V', Buffer.from('ps2_shape=960x720'));
+                await g.wait(700);
+                const h3 = head(core.sh('head -c 64 ' + core.q(ff) + ' | od -An -v -tx1 | tr -d " \\n"'));
+                assert.deepStrictEqual([h3.magic, h3.w, h3.h, h3.nslot], [0x4656474d, 640, 480, 3], JSON.stringify(h3));
+                assert(h3.seq > 10 && ino() !== i1 && Number(core.sh('stat -c %s ' + core.q(ff))) === 64 + 3 * (640 * 480 * 3 / 2), 'not a new file of the new size: ' + JSON.stringify(h3));
+                // (the dot is where it was, a little lower: line 244 of 448 is line 261 of 480)
+                const dot = Number(core.sh('dd if=' + core.q(ff) + ' bs=1 skip=' + (64 + h3.slot * 460800 + 261 * 640 + 256) + ' count=1 2>/dev/null | od -An -tu1'));
+                assert(dot > 200, 'the dot in the higher picture is ' + dot);
+                g.send('V', Buffer.from('ps2_shape=1280x720'));
+                await g.wait(700);
+                const h4 = head(core.sh('head -c 64 ' + core.q(ff) + ' | od -An -v -tx1 | tr -d " \\n"'));
+                assert.deepStrictEqual([h4.magic, h4.w, h4.h], [0x4656474d, 796, 448], JSON.stringify(h4));
+                const dot2 = Number(core.sh('dd if=' + core.q(ff) + ' bs=1 skip=' + (64 + h4.slot * (796 * 448 * 3 / 2) + 244 * 796 + Math.round(256 * 795 / 639)) + ' count=1 2>/dev/null | od -An -tu1'));
+                assert(dot2 > 200, 'the dot in the wider picture is ' + dot2);
+                g.send('V', Buffer.from('ps2_shape=1836x720'));
+                await g.wait(700);
+                const h5 = head(core.sh('head -c 64 ' + core.q(ff) + ' | od -An -v -tx1 | tr -d " \\n"'));
+                assert.deepStrictEqual([h5.w, h5.h], [1142, 448], JSON.stringify(h5));
+                await g.until('figures', () => g.figures.length >= 4, 5000);
+                assert(g.figures[g.figures.length - 1].fps > 57, 'the widest picture costs the game its pace here: ' + JSON.stringify(g.figures[g.figures.length - 1]));
                 g.send('Q', Buffer.from([0]));
                 await g.until('the end', () => g.exit !== null, 20000);
                 assert.strictEqual(g.exit, 0);

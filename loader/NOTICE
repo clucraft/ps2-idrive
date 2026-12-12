@@ -1,0 +1,91 @@
+PS2 for iDrive 7 - what is whose, and under which licence
+
+This repository holds two things that are installed apart on the head unit, and they are under different
+licences: the app "PS2", and the tool "PS2 game loader" with the emulator in it.
+
+1. What was written for this project                                    MIT: the file LICENSE
+
+   Everything that is not named below: the app (app/), the loader's scripts and systemd units (loader/*.js,
+   loader/systemd/), the loader's two small programs (loader/src/), the emulator's frontend (core/ps2_core.c,
+   core/gpu.h, core/cpu_model.c, core/mgvf.h, core/build.js), tools/, test/, padtest/padtest.c, docs/.
+
+   Nearly all of it comes from this project's predecessors by the same author, under the same licence, with their
+   names changed to this project's and the changes a PlayStation 2 needs:
+     - ps1-idrive (https://github.com/clucraft/ps1-idrive): the app, the loader, its two programs, the tests and
+       the tools, and before it snes-idrive and nes-idrive;
+     - halflife-idrive (https://github.com/clucraft/halflife-idrive): the probe's scripts in tools/probe/, and
+       apps/clucraft_halflife/fullview.js, which app/videoview.js is cut down from.
+
+   core/mgvf.h describes the frame file of the MGU Store's renderer (https://github.com/robertnisipeanu/mgu-store,
+   native/mgu-render/src/proto.h). It was written from that description, not copied.
+
+   Parts of the app that are others':
+     - app/caraudio.js is M850i-amn/idrive7-apps' apps/amn_iptv/lib/car_audio.js (MIT), as
+       https://github.com/clucraft/plex-idrive carries it.
+     - The app runs on the idrive7-apps kit (https://github.com/cauliflowermossgrape/idrive7-apps, MIT; the
+       submodule vendor/idrive7-apps), whose runtime is packed with it. patches/idrive7-apps/ holds what this
+       project changes in it: the kit's emulator on Windows (ps1-idrive's patch), and the renderer's "video"
+       operation, which is M850i-amn/idrive7-apps' code (MIT) as halflife-idrive's kit/ carries it. The kit's GPU
+       renderer and its emulator's draw engine are GPL-3.0-or-later and run as their own programs; neither is in
+       the app's package.
+
+   The loader's two small programs, loader/ps2-usbpipe (reads a USB gamepad) and loader/ps2-sound (plays sound),
+   are built from loader/src/ with Go. ps2-sound contains github.com/ebitengine/purego (Apache-2.0:
+   loader/LICENSE.purego); both contain Go's own runtime (BSD-3-Clause).
+
+2. loader/ps2-core and loader/ps2-core-gl, the emulator
+                                                 GNU General Public License, version 3 or (at your option) any
+                                                 later version: loader/COPYING.GPL-3
+
+   Both are LRPS2 ("ParaLLEl PS2", https://github.com/libretro/parallel-ps2, commit 29d310e2), a PCSX2 made into a
+   libretro core, built as one program together with this project's frontend. ps2-core has only the software
+   renderer in it and needs no library of the head unit's. ps2-core-gl is the same with PCSX2's OpenGL renderer
+   built in as well; it uses the head unit's own C library, and opens the head unit's own libEGL and libgbm when
+   it runs: no graphics library and no driver is in it or in this repository. GPL-3.0-or-later is the licence the
+   parts below allow together, and the one LRPS2 itself is passed on under (COPYING.GPLv3 at its top):
+
+       PCSX2, by the PCSX2 Dev Team, as LRPS2 carries it       LGPL-3.0-or-later in most files' own notices
+                                                               (loader/COPYING.LGPL-3), GPL-2.0-or-later in a few
+                                                               (pcsx2/Mdec.c)
+       the USB part (pcsx2/USB/libretro-usb, from QEMU)        GPL-2.0-or-later and MIT       loader/COPYING.GPL-2
+       the EyeToy part (pcsx2/USB/usb-eyetoy)                  GPL-3.0-or-later; jo_mpeg in it is public domain
+       LRPS2's own files (the C rewrite, libretro/main.c)      under LRPS2's licence, GPL-3.0-or-later; many
+                                                               carry no notice of their own
+       libretro-common                                         MIT; its FLAC decoder (rflac) is public domain
+       glad, the OpenGL loader (3rdparty/glad; ps2-core-gl     generated code, free to use; the Khronos header
+       only)                                                   beside it (khrplatform.h) is MIT
+       the PCSX2 game database (bin/resources/GameIndex.yaml), which the build puts into the program
+       musl, the C library ps2-core is linked with             MIT
+       libc++, libc++abi, libunwind and compiler-rt of LLVM,   Apache-2.0 with the LLVM exception
+       which zig links in
+
+   Their notices are in their source files. The complete source of both programs is this repository at the commit
+   the files were built from: core/ (the frontend and core/build.js, the script that builds them) and the
+   submodule vendor/lrps2 (LRPS2 and everything it carries, unchanged). "node core/build.js" and "node
+   core/build.js --gl" build the same files with zig 0.14.1; with "--check" each says whether the committed file
+   is that file.
+
+3. loader/games/Pad_Test.elf, the test program
+
+   Its source, padtest/padtest.c, is this project's and MIT. Like every PlayStation 2 program it is linked with
+   a development kit, and here that is the free one. These are inside the built file:
+
+       PS2SDK (https://github.com/ps2dev/ps2sdk): its start-up code, libkernel, libcglue, libpad, libaudsrv,
+       libpatches, and the module audsrv.irx                  Academic Free License 2.0    loader/LICENSE.AFL-2.0
+       gsKit (https://github.com/ps2dev/gsKit, commit 8ef73d0)   Academic Free License 2.0  loader/LICENSE.AFL-2.0
+       newlib, the C library                                  BSD-style licences of its authors
+       libgcc                                                 GPL-3.0-or-later with the GCC Runtime Library
+                                                              Exception, which lets it be linked into a program
+                                                              under any licence
+
+   It is built in the ps2dev project's container, named by its digest in tools/build-padtest.js;
+   "node tools/build-padtest.js --check" says whether the committed file is what the source gives.
+   It contains nothing of Sony's. It asks the console it runs on for three modules that are in every console's
+   ROM (rom0:SIO2MAN, rom0:PADMAN, rom0:LIBSD); they are not in this repository.
+
+What is not here, and may not be added: any game, and any console BIOS, in this repository or in any package made
+from it. A BIOS is its owner's, dumped from his own console; the emulator finds no BIOS in this repository and runs
+nothing without one.
+
+"PlayStation" is a trademark of Sony Interactive Entertainment; BMW and iDrive are trademarks of BMW AG. This
+project is affiliated with neither.

@@ -1,0 +1,95 @@
+pcsx2_bios			System > BIOS
+pcsx2_shared_memory_cards	enabled	disabled|enabled	System > Shared Memory Cards (Restart)
+pcsx2_system_memory	32MB	32MB|128MB + 8MB IOP (TOOL)	System > System Memory
+pcsx2_hle_emulation	disabled	disabled|enabled	System > HLE Emulation
+pcsx2_fastboot	enabled	enabled|disabled	System > Fast Boot (Restart)
+pcsx2_fastcdvd	disabled	enabled|disabled	System > Fast CD/DVD Access (Restart)
+pcsx2_usb_camera	disabled	disabled|eyetoy|capture_eye	System > USB Camera (Restart)
+pcsx2_dev9_hdd	disabled	disabled|enabled	System > HDD (DEV9)
+pcsx2_dev9_hdd_size	40 GiB	8 GiB|16 GiB|20 GiB|40 GiB|80 GiB|120 GiB	System > HDD Size
+pcsx2_dev9_eth	disabled	disabled|enabled	System > Ethernet (DEV9)
+pcsx2_hint_language_unlock	disabled	enabled|disabled	System > Language Unlock
+pcsx2_enable_cheats	disabled	enabled|disabled	System > Enable Cheats
+pcsx2_use_external_gameindex	disabled	disabled|enabled	System > Use External GameIndex Database
+pcsx2_renderer	Software (SW)	Auto|OpenGL|Software (HW)|Software (SW)	Video > Renderer
+pcsx2_upscale_multiplier	1x (Native)	1x (Native)|2x|4x|8x	Video > Internal Resolution (Restart)
+pcsx2_native_scaling	Automatic	Automatic|disabled|Normal|Aggressive	Video > Native Scaling
+pcsx2_pgs_ssaa	Native	Native|2x SSAA|4x SSAA (sparse grid)|4x SSAA (ordered, can high-res)|8x SSAA (can high-res)|16x SSAA (can high-res)|16x SSAA (ordered, can high-res 4x)|32x SSAA (ordered, can high-res 4x full)	Video > paraLLEl super sampling
+pcsx2_pgs_high_res_scanout	disabled	enabled|enabled (4x)|enabled (4x, anti-aliased)|enabled (4x, full field height)|enabled (4x, anti-aliased, full field height)|disabled	Video > paraLLEl experimental High-res scanout
+pcsx2_pgs_ss_tex	disabled	enabled|disabled	Video > paraLLEl experimental SSAA texture
+pcsx2_pgs_deblur	disabled	enabled|disabled	Video > paraLLEl experimental sharp backbuffer
+pcsx2_widescreen_hint	disabled	disabled|enabled (16:9)|enabled (16:10)|enabled (21:9)|enabled (32:9)	Video > Widescreen hint (Restart)
+pcsx2_deinterlace_mode	Automatic	Automatic|Off|Weave TFF|Weave BFF|Bob TFF|Bob BFF|Blend TFF|Blend BFF|Adaptive TFF|Adaptive BFF	Video > Deinterlacing
+pcsx2_display_output_hint	Progressive (VESA)	Stock|Progressive (Cable)|Progressive (VESA)	Video > Display Output Hint (Restart)
+pcsx2_disable_interlace_offset	disabled	enabled|disabled	Video > Disable Interlace Offset
+pcsx2_hw_download_mode	Accurate	Accurate|Disable Readbacks|Unsynchronized|Disabled	Video > Hardware Download Mode
+pcsx2_pgs_disable_mipmaps	disabled	enabled|disabled	Video > Force Texture LOD0
+pcsx2_texture_filtering	Bilinear (PS2)	Nearest|Bilinear (Forced)|Bilinear (PS2)|Bilinear (Forced excluding sprite)	Video > Texture Filtering
+pcsx2_trilinear_filtering	Automatic	Automatic|disabled|Trilinear (PS2)|Trilinear (Forced)	Video > Trilinear Filtering
+pcsx2_anisotropic_filtering	disabled	disabled|2x|4x|8x|16x	Video > Anisotropic Filtering
+pcsx2_dithering	Unscaled	disabled|Scaled|Unscaled|Force 32bit	Video > Dithering
+pcsx2_blending_accuracy	Basic	Minimum|Basic|Medium|High|Full|Maximum	Video > Blending Accuracy
+pcsx2_pcrtc_antiblur	enabled	enabled|disabled	Video > PCRTC Anti-Blur
+pcsx2_pcrtc_screen_offsets	disabled	enabled|disabled	Video > PCRTC Screen Offsets
+pcsx2_vr_mode	disabled	disabled|stereoscopic	Video > VR
+pcsx2_vr_depth	100%	25%|50%|75%|100%|125%|150%|200%	Video > VR Depth
+pcsx2_sw_renderer_threads	2	0|1|2|3|4|5|6|7|8|9|10|11	Video > Software Renderer Extra Threads
+pcsx2_disable_shader_cache	disabled	disabled|enabled	Video > Disable Shader Cache (Restart)
+pcsx2_vu_accurate_addsub	disabled	enabled|disabled	Emulation > VU Accurate Add/Sub
+pcsx2_vu_exact_mul	disabled	disabled|enabled	Emulation > VU Exact Multiply
+pcsx2_vu_exact_div	disabled	disabled|enabled	Emulation > VU Exact Divide
+pcsx2_vu0_softfloat	disabled	disabled|enabled	Emulation > VU0 Soft Float (Micro Programs)
+pcsx2_vu1_softfloat	disabled	disabled|enabled	Emulation > VU1 Soft Float
+pcsx2_mtvu	disabled	disabled|enabled	Emulation > MTVU (Multi-Threaded VU1) (Restart)
+pcsx2_instant_vu1	enabled	enabled|disabled	Emulation > Instant VU1 (Restart)
+pcsx2_ee_accurate_fpu	enabled	enabled|disabled	Emulation > EE Accurate FPU Arithmetic
+pcsx2_fpu_softfloat	disabled	disabled|enabled	Emulation > EE FPU Soft Float (Recompiler)
+pcsx2_ee_cycle_rate	100% (Normal Speed)	50% (Underclock)|60% (Underclock)|75% (Underclock)|100% (Normal Speed)|130% (Overclock)|180% (Overclock)|300% (Overclock)	Emulation > EE Cycle Rate
+pcsx2_ee_cpu	Recompiler	Recompiler|Interpreter	Emulation > EE CPU Provider (Restart)
+pcsx2_ee_cycle_skip	disabled	disabled|Mild Underclock|Moderate Underclock|Maximum Underclock	Emulation > EE Cycle Skipping
+pcsx2_fastmem	enabled	enabled|disabled	Emulation > Fastmem (Restart)
+pcsx2_game_enhancements_hint	disabled	disabled|enabled	Emulation > Game Enhancements hint (Restart)
+pcsx2_uncapped_framerate_hint	disabled	disabled|enabled|60fps PAL-to-NTSC	Emulation > Uncapped Framerate hint (Restart)
+pcsx2_enable_hw_hacks	disabled	enabled|disabled	HW Hacks > Enable Manual Hardware Renderer Fixes (Not Recommended)
+pcsx2_cpu_sprite_size	0	0|1|2|3|4|5|6|7|8|9|10	HW Hacks > CPU Sprite Render Size
+pcsx2_cpu_sprite_level	Sprites Only	Sprites Only|Sprites/Triangles|Blended Sprites/Triangles	HW Hacks > CPU Sprite Render Level
+pcsx2_software_clut_render	disabled	disabled|Normal|Aggressive	HW Hacks > Software CLUT Render
+pcsx2_texture_inside_rt	disabled	disabled|Inside Target|Merge Targets	HW Hacks > Texture Inside RT
+pcsx2_disable_depth_conversion	disabled	disabled|enabled	HW Hacks > Disabled Depth Conversion
+pcsx2_framebuffer_conversion	disabled	disabled|enabled	HW Hacks > Framebuffer Conversion
+pcsx2_disable_partial_invalidation	disabled	disabled|enabled	HW Hacks > Disable Partial Source Invalidation
+pcsx2_gpu_palette_conversion	disabled	disabled|enabled	HW Hacks > GPU Palette Conversion
+pcsx2_preload_frame_data	disabled	disabled|enabled	HW Hacks > Preload Frame Data
+pcsx2_half_pixel_offset	disabled	disabled|Normal (Vertex)|Special (Texture)|Special (Texture - Aggressive)|Align to Native	HW Hacks > Half Pixel Offset
+pcsx2_round_sprite	disabled	disabled|Half|Full	HW Hacks > Round Sprite
+pcsx2_align_sprite	disabled	disabled|enabled	HW Hacks > Align Sprite
+pcsx2_merge_sprite	disabled	disabled|enabled	HW Hacks > Merge Sprite
+pcsx2_unscaled_palette_draw	disabled	disabled|enabled	HW Hacks > Unscaled Palette Texture Draws
+pcsx2_force_sprite_position	disabled	disabled|enabled	HW Hacks > Force Even Sprite Position
+pcsx2_multitap	disabled	disabled|port 1|port 2|ports 1 and 2	Input > Multitap (Restart)
+pcsx2_axis_deadzone1	15%	0%|1%|2%|3%|4%|5%|6%|7%|8%|9%|10%|11%|12%|13%|14%|15%|16%|17%|18%|19%|20%|21%|22%|23%|24%|25%|26%|27%|28%|29%|30%|31%|32%|33%|34%|35%|36%|37%|38%|39%|40%|41%|42%|43%|44%|45%|46%|47%|48%|49%|50%	Input > Port 1 > Analog Deadzone
+pcsx2_button_deadzone1	0%	0%|1%|2%|3%|4%|5%|6%|7%|8%|9%|10%|11%|12%|13%|14%|15%|16%|17%|18%|19%|20%|21%|22%|23%|24%|25%|26%|27%|28%|29%|30%|31%|32%|33%|34%|35%|36%|37%|38%|39%|40%|41%|42%|43%|44%|45%|46%|47%|48%|49%|50%	Input > Port 1 > Trigger Deadzone
+pcsx2_axis_scale1	133%	80%|81%|82%|83%|84%|85%|86%|87%|88%|89%|90%|91%|92%|93%|94%|95%|96%|97%|98%|99%|100%|101%|102%|103%|104%|105%|106%|107%|108%|109%|110%|111%|112%|113%|114%|115%|116%|117%|118%|119%|120%|121%|122%|123%|124%|125%|126%|127%|128%|129%|130%|131%|132%|133%|134%|135%|136%|137%|138%|139%|140%|141%|142%|143%|144%|145%|146%|147%|148%|149%|150%|151%|152%|153%|154%|155%|156%|157%|158%|159%|160%|161%|162%|163%|164%|165%|166%|167%|168%|169%|170%|171%|172%|173%|174%|175%|176%|177%|178%|179%|180%|181%|182%|183%|184%|185%|186%|187%|188%|189%|190%|191%|192%|193%|194%|195%|196%|197%|198%|199%|200%	Input > Port 1 > Analog Sensitivity
+pcsx2_invert_left_stick1	disabled	disabled|x_axis|y_axis|all	Input > Port 1 > Invert Left Analog Axis
+pcsx2_invert_right_stick1	disabled	disabled|x_axis|y_axis|all	Input > Port 1 > Invert Right Analog Axis
+pcsx2_analog_combo1	disabled	disabled|L1 + R1 + Select|L1 + R1 + Start|L1 + R1 + L3 + R3|L3 + R3	Input > Port 1 > Analog Button Combo
+pcsx2_analog_mode1	enabled	disabled|enabled	Input > Port 1 > Start in Analog Mode
+pcsx2_enable_rumble1	100%	disabled|5%|10%|15%|20%|25%|30%|35%|40%|45%|50%|55%|60%|65%|70%|75%|80%|85%|90%|95%|100%	Input > Port 1 > Rumble
+pcsx2_axis_deadzone2	15%	0%|1%|2%|3%|4%|5%|6%|7%|8%|9%|10%|11%|12%|13%|14%|15%|16%|17%|18%|19%|20%|21%|22%|23%|24%|25%|26%|27%|28%|29%|30%|31%|32%|33%|34%|35%|36%|37%|38%|39%|40%|41%|42%|43%|44%|45%|46%|47%|48%|49%|50%	Input > Port 2 > Analog Deadzone
+pcsx2_button_deadzone2	0%	0%|1%|2%|3%|4%|5%|6%|7%|8%|9%|10%|11%|12%|13%|14%|15%|16%|17%|18%|19%|20%|21%|22%|23%|24%|25%|26%|27%|28%|29%|30%|31%|32%|33%|34%|35%|36%|37%|38%|39%|40%|41%|42%|43%|44%|45%|46%|47%|48%|49%|50%	Input > Port 2 > Trigger Deadzone
+pcsx2_axis_scale2	133%	80%|81%|82%|83%|84%|85%|86%|87%|88%|89%|90%|91%|92%|93%|94%|95%|96%|97%|98%|99%|100%|101%|102%|103%|104%|105%|106%|107%|108%|109%|110%|111%|112%|113%|114%|115%|116%|117%|118%|119%|120%|121%|122%|123%|124%|125%|126%|127%|128%|129%|130%|131%|132%|133%|134%|135%|136%|137%|138%|139%|140%|141%|142%|143%|144%|145%|146%|147%|148%|149%|150%|151%|152%|153%|154%|155%|156%|157%|158%|159%|160%|161%|162%|163%|164%|165%|166%|167%|168%|169%|170%|171%|172%|173%|174%|175%|176%|177%|178%|179%|180%|181%|182%|183%|184%|185%|186%|187%|188%|189%|190%|191%|192%|193%|194%|195%|196%|197%|198%|199%|200%	Input > Port 2 > Analog Sensitivity
+pcsx2_invert_left_stick2	disabled	disabled|x_axis|y_axis|all	Input > Port 2 > Invert Left Analog Axis
+pcsx2_invert_right_stick2	disabled	disabled|x_axis|y_axis|all	Input > Port 2 > Invert Right Analog Axis
+pcsx2_analog_combo2	disabled	disabled|L1 + R1 + Select|L1 + R1 + Start|L1 + R1 + L3 + R3|L3 + R3	Input > Port 2 > Analog Button Combo
+pcsx2_analog_mode2	enabled	disabled|enabled	Input > Port 2 > Start in Analog Mode
+pcsx2_enable_rumble2	100%	disabled|5%|10%|15%|20%|25%|30%|35%|40%|45%|50%|55%|60%|65%|70%|75%|80%|85%|90%|95%|100%	Input > Port 2 > Rumble
+pcsx2_patch_rr5_fps_unlock	disabled	disabled|60|90|120	Patch Manager > Ridge Racer V - FPS Unlock
+pcsx2_patch_rr5_graphics	disabled	disabled|enabled	Patch Manager > Ridge Racer V - Graphics Enhancements
+pcsx2_patch_rr5_interlaced_output	auto	auto|enabled|disabled	Patch Manager > Ridge Racer V - Interlaced Output (Restart)
+pcsx2_patch_rr5_widescreen	auto	auto|disabled|16:9|16:10|21:9|32:9	Patch Manager > Ridge Racer V - Widescreen (Restart)
+pcsx2_patch_ttt_widescreen	auto	disabled|auto|16:9|16:10|32:9|21:9	Patch Manager > Tekken Tag Tournament - Widescreen (Restart)
+pcsx2_patch_ttt_fps_unlock	disabled	disabled|60|90|120	Patch Manager > Tekken Tag Tournament - FPS Unlock
+pcsx2_patch_ttt_display_enhancements	AUTO	AUTO|AUTO (MAX)|AUTO (MAX FX)|OFF	Patch Manager > Tekken Tag Tournament - Display Enhancements
+pcsx2_patch_ttt_expansion_ram	Auto	Auto|Off	Patch Manager > Tekken Tag Tournament - Expansion RAM Enhancements
+pcsx2_patch_ttt_fast_io	Auto	Auto|OFF	Patch Manager > Tekken Tag Tournament - Fast I/O
+pcsx2_patch_ttt_renderer_optimizations	enabled	disabled|enabled	Patch Manager > Tekken Tag Tournament - Code Optimizations

@@ -1,0 +1,42 @@
+# Part of ps2-idrive (MIT): the PS2 game loader
+[Unit]
+Description=PS2 game loader: keeps the PS2 app's games, runs the PlayStation 2 emulator for it, takes games from a phone
+RequiresMountsFor=/var/opt
+# Started by the PS2 app's connection to the socket, never at boot; it ends by itself two minutes after the
+# app is gone. No unit of the head unit waits for it or is ordered after it.
+Requires=clucraft-ps2-loader.socket
+After=clucraft-ps2-loader.socket
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+# root, for these things: the page's port in the firewall (nft) while the page is open, and starting its helpers
+# as lesser users - the page (page.js) and the emulator (ps2-core, or ps2-core-gl in the GPU's group) as nobody, the program that reads a USB gamepad
+# (ps2-usbpipe) as the PS2 app's user, the program that plays sound (ps2-sound) as nobody in the sound devices'
+# group. Nothing that listens on the Wi-Fi, reads a game or runs one is root.
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/node /var/opt/clucraft-ps2-loader/current/service.js
+# however it ended (stopped, crashed, killed): the firewall as it was
+ExecStopPost=-/usr/bin/node /var/opt/clucraft-ps2-loader/current/cleanup.js
+Restart=on-failure
+RestartSec=10
+# A stop goes to the service alone first: it has the emulator close the memory cards and write where the game was
+# left, and then packs that into its library (16 MB; some seconds). Whatever is left after that is killed.
+KillMode=mixed
+TimeoutStopSec=25
+# The HMI, CarPlay and the phone come first.
+Nice=10
+IOSchedulingClass=idle
+# The emulator is three busy threads when the GPU draws (the console's processor, its vector unit, the one that
+# feeds the GPU) and four or five when the processor draws. Two and a half of the head unit's four cores at most:
+# the HMI keeps the core and a half it uses at rest.
+CPUQuota=250%
+# The emulator held 620 to 790 MB on a PC with a GPU drawing, 430 to 470 MB without; where the game was left is
+# 50 MB more in memory for the moment it is packed. A ceiling, not a reservation: the head unit had 2.2 GB to give.
+MemoryLimit=1100M
+TasksMax=64
+# no core file goes to the head unit's crash handler, so a crash here ends the game or restarts this service and
+# nothing else (the emulator also refuses to dump one, and its name is on the handler's list: component.json)
+LimitCORE=1
+StandardOutput=journal
+StandardError=journal

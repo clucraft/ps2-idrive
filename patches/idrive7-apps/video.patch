@@ -1,0 +1,100 @@
+diff --git a/kit/runtime/record.js b/kit/runtime/record.js
+index 2c40448..d3eef18 100644
+--- a/kit/runtime/record.js
++++ b/kit/runtime/record.js
+@@ -17,7 +17,7 @@ const { t } = require('./i18n');
+ 
+ const OP = {
+     CLEAR: 1, RECT: 2, GRAD: 3, RRECT: 4, RSTROKE: 5, CARD: 6, RAMPRECT: 7, ARC: 8, LINE: 9,
+-    TRIS: 10, GLYPHS: 11, LAYER: 12, CLIP: 13, NOCLIP: 14, QUAD: 15, ALPHA: 16, XF: 17, IMAGE: 18,
++    TRIS: 10, GLYPHS: 11, LAYER: 12, CLIP: 13, NOCLIP: 14, QUAD: 15, ALPHA: 16, XF: 17, IMAGE: 18, VIDEO: 19,
+ };
+ 
+ /* ---------- colours: 0xRRGGBBAA ---------- */
+@@ -125,6 +125,17 @@ class Recorder {
+         this.images.add(id);
+         this.n += 7; return this;
+     }
++    /**
++     * Draw video `id` (renderd.js RenderClient.video: frames from another writer, mgu-render/1 with caps
++     * bit 16 only) fitted into x, y, w, h, aspect kept. Recorded in the renderer's own layout
++     * (op 19: x y w h r id); the software path draws nothing for it.
++     */
++    video(id, x, y, w, h) {
++        if (!(w > 0 && h > 0)) return this;
++        this._grow(7); const f = this.f, i = this.n;
++        this.u[i] = OP.VIDEO; f[i + 1] = x; f[i + 2] = y; f[i + 3] = w; f[i + 4] = h; f[i + 5] = 0; this.u[i + 6] = id >>> 0;
++        this.n += 7; return this;
++    }
+     clear(c) { this._grow(2); this.u[this.n++] = OP.CLEAR; this.u[this.n++] = pack(c || [0, 0, 0, 0]); return this; }
+ 
+     fillRect(x, y, w, h, c) {
+@@ -428,6 +439,7 @@ function play(words, real) {
+         }
+         case OP.LAYER: { const L = layerById.get(u[i]); if (L) cv.blit(softLayer(L), f[i + 1], f[i + 2]); i += 3; break; }
+         case OP.IMAGE: { const im = imageById.get(u[i]); if (im && cv.drawImage) cv.drawImage(im.data, im.w, im.h, f[i + 2], f[i + 3], f[i + 4], f[i + 5]); i += 6; break; }
++        case OP.VIDEO: i += 6; break;              // (software path: no video frames; nothing drawn)
+         case OP.CLIP: clip = [f[i], f[i + 1], f[i + 2], f[i + 3]]; i += 4; break;     // (software path: ignored)
+         case OP.NOCLIP: clip = null; break;
+         case OP.ALPHA: alpha = f[i]; i += 1; break;
+diff --git a/kit/runtime/renderd.js b/kit/runtime/renderd.js
+index adb3677..01f64d4 100644
+--- a/kit/runtime/renderd.js
++++ b/kit/runtime/renderd.js
+@@ -36,6 +36,8 @@ const CLAIM = 9, TOUCH = 105, CLOSED = 106;
+ // mgu-render/1 (mgu-store native/mgu-render/PROTOCOL.md)
+ const X = { MODE: 0x4d520001, GRAB: 0x4d520002, READY: 0x4d520101, STATE: 0x4d520102, CCU: 0x4d520103 };
+ const X_MODE_LAYER = 1;
++// mgu-render/1 video (IterioDev protocol 4): VIDEO u32 id + path (NUL padded), DROP_VIDEO u32 id
++const VIDEO_MSG = { VIDEO: 13, DROP: 14 };
+ 
+ function msg(type, payload) {
+     const len = payload ? payload.length : 0;
+@@ -68,7 +70,8 @@ class RenderClient extends EventEmitter {
+         this.fd = null;              // file sink
+         this.claimed = null;         // the claims sent on this connection (JSON), null: none yet
+         this.native = false;         // this connection speaks mgu-render/1 (X_READY came)
+-        this.info = null;            // X_READY: { touch, controller, frontGate }
++        this.info = null;            // X_READY: { touch, controller, frontGate, video }
++        this.videos = new Map();     // video id -> its frame file (/dev/shm/mgu-video-*), sent again after PLACE
+         this.area = null;            // X_READY: the app area { x, y, w, h } (screen px), null: not told
+         this.onScreen = null;        // X_STATE: the renderer shows us (null: not told)
+     }
+@@ -212,7 +215,7 @@ class RenderClient extends EventEmitter {
+             if (type === X.READY && p.length >= 12) {
+                 const caps = p.readUInt32LE(8);
+                 this.native = true;
+-                this.info = { touch: !!(caps & 1), controller: !!(caps & 2), frontGate: !!(caps & 4) };
++                this.info = { touch: !!(caps & 1), controller: !!(caps & 2), frontGate: !!(caps & 4), video: !!(caps & 16) };
+                 // the app area (where the HMI leaves room for apps, in screen px): after the embed box
+                 this.area = p.length >= 44 ? { x: p.readInt32LE(28), y: p.readInt32LE(32), w: p.readInt32LE(36), h: p.readInt32LE(40) } : null;
+             } else if (type === E.READY) {
+@@ -282,6 +285,28 @@ class RenderClient extends EventEmitter {
+         b.writeInt32LE(p.x | 0, 0); b.writeInt32LE(p.y | 0, 4); b.writeInt32LE(p.w | 0, 8); b.writeInt32LE(p.h | 0, 12);
+         b.writeFloatLE(p.scale, 16); b.writeFloatLE(p.ox || 0, 20); b.writeFloatLE(p.oy || 0, 24);
+         this._write(msg(M.PLACE, b));
++        // a new size drops the app's videos with its other resources (PROTOCOL.md): name them again
++        this.videos.forEach((file, id) => this._sendVideo(id, file));
++    }
++
++    /**
++     * mgu-render/1 video (renderer caps bit 16, info.video): frames another writer puts in `file`
++     * (/dev/shm/mgu-video-<name>, MGVF header + I420 slots, PROTOCOL.md "Video"), drawn where a frame's
++     * Recorder.video(id, ...) op is. Kept and named again after a reconnect or a new size.
++     * Returns false where the renderer has no video (then draw the picture some other way).
++     */
++    video(id, file) {
++        this.videos.set(id >>> 0, file);
++        return this._sendVideo(id >>> 0, file);
++    }
++    dropVideo(id) {
++        if (!this.videos.delete(id >>> 0)) return;
++        if (this.ready && this.native) this._write(this._u32msg(VIDEO_MSG.DROP, [id >>> 0]));
++    }
++    _sendVideo(id, file) {
++        if (!this.ready || !this.native || !this.info || !this.info.video) return false;
++        const head = Buffer.alloc(4); head.writeUInt32LE(id, 0);
++        return this._write(msg(VIDEO_MSG.VIDEO, Buffer.concat([head, Buffer.from(file, 'utf8'), Buffer.from([0])])));
+     }
+     show(on) {
+         on = !!on;

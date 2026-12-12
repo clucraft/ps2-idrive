@@ -1,0 +1,419 @@
+{
+  "id": "clucraft_ps2",
+  "title": "PS2",
+  "description": "PlayStation 2 games on the iDrive, for when you're parked. Needs the PS2 game loader (the same source in the MGU Store), which keeps the games and runs the emulator, and your own console's BIOS file. Games are played from a USB stick (a folder \"ps2\"); a USB gamepad on a cable steers them. The head unit is slow for a PlayStation 2: the app says how fast each game runs.",
+  "version": "0.1.0",
+  "vendor": "clucraft",
+  "loggingId": "OACC",
+  "maxDiskUsage": 16777216,
+  "iconGlyph": "PS2",
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.controlelements.FrontCCU": {
+      "statusRotaryEncoderState": "rs"
+    },
+    "org.genivi.am.commandinterface.CommandControl": {
+      "_instances": "1",
+      "_methods": [
+        "connect",
+        "disconnect",
+        "getListMainConnections"
+      ],
+      "_optional": "the sound on the car's speakers"
+    },
+    "org.genivi.am.routinginterface.RoutingControlObserver": {
+      "_instances": "1",
+      "_methods": [
+        "hookSourceAvailablityStatusChange"
+      ],
+      "_optional": "the sound on the car's speakers"
+    }
+  },
+  "config": {
+    "loaderSocket": "/run/clucraft-ps2-loader.sock"
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "PS2",
+      "items": [
+        [
+          "button",
+          "BTN_PLAY",
+          "Continue"
+        ],
+        [
+          "button",
+          "BTN_GAMES",
+          "Games"
+        ],
+        [
+          "button",
+          "BTN_ADD",
+          "Add games from a phone"
+        ],
+        [
+          "button",
+          "BTN_SET",
+          "Settings"
+        ],
+        [
+          "text",
+          "MENU_INFO",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "GAME",
+      "kind": "canvas",
+      "title": "PS2",
+      "chrome": false,
+      "buttons": [
+        [
+          "BTN_START",
+          "Start"
+        ],
+        [
+          "BTN_CIRCLE",
+          "O"
+        ],
+        [
+          "BTN_CROSS",
+          "X"
+        ],
+        [
+          "BTN_SELECT",
+          "Select"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "parkedOnly",
+      "group": "Play",
+      "label": "Parked only (pauses while driving)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "resume",
+      "group": "Play",
+      "label": "Carry on where the game was left",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "width",
+      "group": "Picture",
+      "label": "Picture width",
+      "type": "choice",
+      "default": "tv",
+      "options": [
+        [
+          "tv",
+          "As on a TV (4:3)"
+        ],
+        [
+          "wider",
+          "Wide (16:9)"
+        ],
+        [
+          "full",
+          "The whole screen (stretched)"
+        ]
+      ]
+    },
+    {
+      "key": "smooth",
+      "group": "Picture",
+      "label": "Smooth textures (off: less work when the processor draws)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "pad",
+      "group": "Controls",
+      "label": "USB gamepad (Xbox or PS5 pad on a cable)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "padKind",
+      "group": "Controls",
+      "label": "The game's pad",
+      "type": "choice",
+      "default": "dualshock",
+      "options": [
+        [
+          "dualshock",
+          "DualShock 2 (two sticks)"
+        ],
+        [
+          "digital",
+          "Digital pad (no sticks: the left stick is the D-pad)"
+        ]
+      ]
+    },
+    {
+      "key": "press",
+      "group": "Controls",
+      "label": "Controller press",
+      "type": "choice",
+      "default": "cross",
+      "options": [
+        [
+          "cross",
+          "Cross"
+        ],
+        [
+          "circle",
+          "Circle"
+        ],
+        [
+          "square",
+          "Square"
+        ],
+        [
+          "triangle",
+          "Triangle"
+        ],
+        [
+          "start",
+          "Start"
+        ]
+      ]
+    },
+    {
+      "key": "turnR",
+      "group": "Controls",
+      "label": "Controller turn right",
+      "type": "choice",
+      "default": "circle",
+      "options": [
+        [
+          "circle",
+          "Circle"
+        ],
+        [
+          "cross",
+          "Cross"
+        ],
+        [
+          "square",
+          "Square"
+        ],
+        [
+          "triangle",
+          "Triangle"
+        ],
+        [
+          "l1",
+          "L1"
+        ],
+        [
+          "r1",
+          "R1"
+        ],
+        [
+          "start",
+          "Start"
+        ],
+        [
+          "select",
+          "Select"
+        ],
+        [
+          "none",
+          "Nothing"
+        ]
+      ]
+    },
+    {
+      "key": "turnL",
+      "group": "Controls",
+      "label": "Controller turn left",
+      "type": "choice",
+      "default": "start",
+      "options": [
+        [
+          "start",
+          "Start"
+        ],
+        [
+          "select",
+          "Select"
+        ],
+        [
+          "cross",
+          "Cross"
+        ],
+        [
+          "circle",
+          "Circle"
+        ],
+        [
+          "square",
+          "Square"
+        ],
+        [
+          "triangle",
+          "Triangle"
+        ],
+        [
+          "l1",
+          "L1"
+        ],
+        [
+          "r1",
+          "R1"
+        ],
+        [
+          "none",
+          "Nothing"
+        ]
+      ]
+    },
+    {
+      "key": "touch",
+      "group": "Controls",
+      "label": "Touch buttons beside the picture",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "sound",
+      "group": "Sound",
+      "label": "Sound on the car's speakers (in place of the radio)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "gpu",
+      "group": "Speed",
+      "label": "Draw with the graphics chip (it is asked first what it can do)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "mtvu",
+      "group": "Speed",
+      "label": "A processor core of its own for the console's vector unit (next start)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "cskip",
+      "group": "Speed",
+      "label": "Let the game fall behind (it draws fewer pictures of its own)",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "No"
+        ],
+        [
+          "mild",
+          "A little"
+        ],
+        [
+          "moderate",
+          "More"
+        ],
+        [
+          "maximum",
+          "As far as it goes"
+        ]
+      ]
+    },
+    {
+      "key": "cycle",
+      "group": "Speed",
+      "label": "The console's processor clock",
+      "type": "choice",
+      "default": "100",
+      "options": [
+        [
+          "100",
+          "As the console had it"
+        ],
+        [
+          "75",
+          "Three quarters (less work; a game may stutter)"
+        ],
+        [
+          "60",
+          "Six tenths"
+        ],
+        [
+          "50",
+          "Half"
+        ]
+      ]
+    },
+    {
+      "key": "threads",
+      "group": "Speed",
+      "label": "Processor cores that help draw (when the processor draws)",
+      "type": "choice",
+      "default": "2",
+      "options": [
+        [
+          "2",
+          "Two"
+        ],
+        [
+          "1",
+          "One"
+        ],
+        [
+          "3",
+          "Three"
+        ]
+      ]
+    },
+    {
+      "key": "blend",
+      "group": "Speed",
+      "label": "Mixing of colours (when the graphics chip draws)",
+      "type": "choice",
+      "default": "basic",
+      "options": [
+        [
+          "basic",
+          "As the emulator ships it"
+        ],
+        [
+          "least",
+          "The least work (wrong more often)"
+        ]
+      ]
+    },
+    {
+      "key": "fastboot",
+      "group": "Speed",
+      "label": "Skip the console's own start-up screen (next start)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "joinedWifi",
+      "group": "Games",
+      "label": "Add games over the Wi-Fi the car is on (home, phone hotspot)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "covers",
+      "group": "Games",
+      "label": "Game covers (off: a tile for every game)",
+      "type": "bool",
+      "default": true
+    }
+  ]
+}

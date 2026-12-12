@@ -1,0 +1,74 @@
+{
+  "id": "clucraft-ps2-loader",
+  "kind": "tool",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "title": "PS2 game loader",
+  "description": "For the app PS2: finds your own PlayStation 2 games on a USB stick (a folder \"ps2\"), keeps your console's BIOS, the memory cards and where a game was left, and runs the emulator (LRPS2) natively on the head unit while a game is played - the app shows its picture. Small files (the BIOS, memory cards, covers, a small game) can be sent from a phone: \"Add games\" in the app shows a QR code; the phone, on the same Wi-Fi as the car, opens a page served on port 8496, which is open only while that page of the app shows and the car stands. Reads a USB gamepad (Xbox or PS5 pad on a cable) and plays the game's sound. Nothing runs until the app asks; everything that reads a game runs as \"nobody\".",
+  "requires": {
+    "mgu-deploy": "0.7.0"
+  },
+  "optional": true,
+  "uninstallable": true,
+  "mguHmi": [
+    "ID7"
+  ],
+  "files": [
+    { "path": "service.js", "from": "service.js", "mode": "0644" },
+    { "path": "page.js", "from": "page.js", "mode": "0644" },
+    { "path": "games.js", "from": "games.js", "mode": "0644" },
+    { "path": "covers.js", "from": "covers.js", "mode": "0644" },
+    { "path": "pictures.js", "from": "pictures.js", "mode": "0644" },
+    { "path": "unzip.js", "from": "unzip.js", "mode": "0644" },
+    { "path": "pack.js", "from": "pack.js", "mode": "0644" },
+    { "path": "core.js", "from": "core.js", "mode": "0644" },
+    { "path": "ps2-core", "from": "ps2-core", "mode": "0755" },
+    { "path": "ps2-core-gl", "from": "ps2-core-gl", "mode": "0755" },
+    { "path": "games/Pad_Test.elf", "from": "games/Pad_Test.elf", "mode": "0644" },
+    { "path": "nft.js", "from": "nft.js", "mode": "0644" },
+    { "path": "sockgroup.js", "from": "sockgroup.js", "mode": "0644" },
+    { "path": "pad.js", "from": "pad.js", "mode": "0644" },
+    { "path": "ps2-usbpipe", "from": "ps2-usbpipe", "mode": "0755" },
+    { "path": "sound.js", "from": "sound.js", "mode": "0644" },
+    { "path": "ps2-sound", "from": "ps2-sound", "mode": "0755" },
+    { "path": "check.js", "from": "check.js", "mode": "0644" },
+    { "path": "cleanup.js", "from": "cleanup.js", "mode": "0644" },
+    { "path": "LICENSE", "from": "LICENSE", "mode": "0644" },
+    { "path": "NOTICE", "from": "NOTICE", "mode": "0644" },
+    { "path": "COPYING.GPL-3", "from": "COPYING.GPL-3", "mode": "0644" },
+    { "path": "COPYING.GPL-2", "from": "COPYING.GPL-2", "mode": "0644" },
+    { "path": "COPYING.LGPL-3", "from": "COPYING.LGPL-3", "mode": "0644" },
+    { "path": "LICENSE.AFL-2.0", "from": "LICENSE.AFL-2.0", "mode": "0644" },
+    { "path": "LICENSE.purego", "from": "LICENSE.purego", "mode": "0644" },
+    { "path": "README.md", "from": "README.md", "mode": "0644" }
+  ],
+  "check": [
+    "check.js"
+  ],
+  "deactivate": [
+    "node",
+    "cleanup.js"
+  ],
+  "crashNames": [
+    "ps2-core",
+    "ps2-core-gl",
+    "ps2-usbpipe",
+    "ps2-sound"
+  ],
+  "units": [
+    { "name": "clucraft-ps2-loader.socket", "from": "systemd/clucraft-ps2-loader.socket" },
+    { "name": "clucraft-ps2-loader.service", "from": "systemd/clucraft-ps2-loader.service" }
+  ],
+  "enable": [
+    { "unit": "clucraft-ps2-loader.socket", "target": "sockets.target" }
+  ],
+  "recmgr": [
+    "clucraft-ps2-loader"
+  ],
+  "restart": [
+    "clucraft-ps2-loader.service"
+  ],
+  "versionFiles": [
+    "service.js"
+  ]
+}

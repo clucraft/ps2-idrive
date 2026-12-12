@@ -1,12 +1,73 @@
 # Status
 
-Last updated 2026-12-11, after a second round of measuring on the PC.
+Last updated 2026-12-12, after the app and its loader were built on the PC.
 
-- **Phase 0 (reading): done on the PC.** One step of it is left: the read-only probe of the car, which waits for the owner's OK, the SSH key and the car's address. What was read is in [RECON.md](RECON.md).
-- **Phase 1 (on the PC): the first report's headline was wrong, and it is corrected here.** It said the game's busy street ran at 82% of a PlayStation 2's speed on four cores of the PC. That scene was a car with a smoking engine, and the smoke was the weight, not the street. With the car mended, **the same kind of street runs at 2.7 times a console's speed on the PC with the software renderer**, in rain at 1.9 times.
-- **With the software renderer, the head unit is still estimated too slow for this game**: about half speed in a street, a third in rain, two thirds to nine tenths where little is drawn.
-- **With a GPU doing the drawing, the PC's figures no longer say no.** A trial copy with the emulator's OpenGL renderer, on the PC only, leaves 4.4 to 6.1 ms of processor time a frame, in every scene, smoke or not. Put on the head unit by the one factor there is, that is one and a half to two and a half cores, and its busiest thread at or just under a frame's time. **Whether the head unit's GPU and BMW's graphics library can run that renderer, and how fast, no PC figure can say.**
-- **Nothing of this project has run on the car.** Every figure below is the PC's.
+- **Nothing of this project has run on the car.** Every figure in this file is the PC's, and a PC figure says nothing about the car.
+- **Phase 0 (reading): done on the PC.** The read-only probe of the car has not been run: no key and no address have been given, and the owner asked on 2026-12-11 whether building could go on without it. It could, and did. What was read is in [RECON.md](RECON.md).
+- **Phase 1 (measuring on the PC): done for one game**, twice. With the software renderer the head unit is estimated too slow for Grand Theft Auto III: about half speed in a street, a third in rain. With a GPU doing the drawing the PC's figures no longer say no: one and a half to two and a half of the head unit's cores by the one factor there is, the busiest thread at or just under a frame's time. Whether the head unit's GPU and BMW's graphics library can run that renderer, and how fast, no PC figure can say. The tables are below, unchanged.
+- **Phase 2 (the benchmark on the car): set aside at the owner's word** (2026-12-11: "I would say skip the benchmark", and then "why can't you just build it for the car's gpu?"). **The gate in the brief has therefore not been passed. It has been stepped over.** The app's own panel and log give the figures the benchmark would have given, from the first game played.
+- **Phase 3 (the app and its loader, on the PC): built.** An app `clucraft_ps2` 0.1.0 and a loader `clucraft-ps2-loader` 0.1.0 as the Store wants them, two emulator programs (the processor draws; the graphics chip draws), the phone's page, the gamepad's and the sound's programs. On the PC the app plays Pad Test and a disc from a "stick" through the real loader and the real emulator with the owner's BIOS, and the tests pass on the PC's Node and on Node 8.17. The next section says what ran and what did not.
+- **Phase 4 (the car): not begun.** The steps, what each writes on the head unit and how it is undone, are in "Phase 4: what to try on the car" below. Each waits for the owner's word.
+
+## Phase 3: the app and its loader, on the PC
+
+**Everything in this section is the PC** (Ryzen 7 9800X3D, Windows 11, the Linux programs in WSL2), 2026-12-11 and 12. None of it says anything about the head unit.
+
+### What is built
+
+| | |
+|---|---|
+| The app, `app/` → `store/clucraft_ps2@0.1.0.tgz` | 102 files, 967 KiB, built by `npm run build:store`. ps1-idrive's app with a PS2's settings, three picture widths, a panel that shows "N of 60 a second", each thread's load and who draws, and a video layer for the picture (`app/videoview.js`). No SDK, no game, no BIOS and no emulator in it |
+| The loader, `loader/` (a Store tool) | `service.js` and its helpers, the units, `component.json` with all four programs in `crashNames`. 17.4 MB installed |
+| `loader/ps2-core`: the processor draws | 6,370,184 bytes, SHA-256 `27b553b9…65c9c6`. Static (musl), `-march=silvermont`. `npm run check:core`: the committed file is what the source gives |
+| `loader/ps2-core-gl`: the graphics chip draws | 6,699,392 bytes, SHA-256 `2a41aa23…ed7e8b`. A glibc program that wants nothing newer than glibc 2.27, names its loader at `/lib/ld-linux-x86-64.so.2`, and opens `libEGL.so.1` and `libgbm.so.1` by name when it runs. `npm run check:core:gl`: the same |
+| Both, every instruction read (`tools/check-elf.sh`) | No AVX, FMA or BMI. 23 LZCNT in the FLAC decoder, on a path never taken (as before) |
+| `loader/ps2-usbpipe`, `loader/ps2-sound` | 1,634,430 and 2,146,533 bytes; ps1-idrive's Go source under this project's names and not a line different otherwise, built with the Go on this PC (1.26.5), two builds the same bytes. `check-elf.sh` is not for these: Go's runtime carries AVX code that it uses only on a processor that has it. The NES loader's two programs, which have run on this car, are the same source but for 12 lines in the gamepad's and 2 in the sound's; ps1-idrive's README says its own have run there since 2026-12-09 |
+| `core/options.txt` | Every option the emulator has, as `ps2-core --options` prints them. A test holds the app's settings to this list |
+| `patches/idrive7-apps/video.patch` | The one thing added to the kit: the renderer's `video` operation (below) |
+
+### What ran, and how
+
+| | |
+|---|---|
+| `npm test` and `npm run test:node8`, no BIOS named | `test/run.js` (the emulator alone): 17 of 17, and the group that needs a BIOS skipped. `test/app.js` (the app, the loader, the page, the Store package): 71 of 71, and the group that needs a BIOS skipped. The same on the PC's Node and on Node 8.17 |
+| The same with `PS2_BIOS=<the owner's file>` (linked into a scratch folder, never copied) | `test/run.js`: 22 of 22. `test/app.js`: 74 of 74. The same on both Nodes; the last full run was on 2026-12-12, after the last change to the code |
+| Pad Test through the real loader, the processor drawing | 59.9 pictures of 640 x 448 a second (of 59.94), sound at 48000 Hz, a button changes the picture; all threads together 10% of one PC core; 285 MB. Left, its place is packed into the library and named as this game's; started again, it goes on from there. A blank memory card is not kept |
+| A disc on a "stick" (`tools/disc.js` makes a small PS2 disc image around Pad Test) | Listed with the disc's own id beside its name, started by the BIOS from the disc's `SYSTEM.CNF` |
+| The question to the graphics chip, then Pad Test with it drawing | On the PC's Mesa software driver (llvmpipe: desktop OpenGL 4.5 core): the question is answered, the answer kept, and the game draws at the same size and pace, all threads 37 to 40% of one PC core. **This is not a GPU, and not the car's graphics library.** The way in is the one the brief allows: EGL on a GBM device made from a render node, a context with no surface, made plainly. Tried on 2026-12-12 against a stand-in render node (the kernel's `vgem`, loaded into the PC's WSL for the purpose and gone with its next restart): the question is answered on `/dev/dri/renderD128`, and Pad Test draws through it, 302 pictures of 640 x 448 in a timed run. The test suite names no device and takes whichever way the PC's library offers |
+| The picture into the renderer's frame file | The file's header, a new file for every new size, and the shapes: 640 x 448 as drawn, 640 x 480 for a 4:3 place, 796 x 448 for 16:9, 1142 x 448 for the whole screen, each with the pace kept. Read back by a test; **no renderer has shown it** (the kit's PC emulator shows no video) |
+| The app in the kit's emulator (`npm run emu`), with the dev loader and the real emulator | The shelf with Pad Test; PLAY; the picture with the panel beside it: "60 of 60 a second", "busiest thread 6%, all 10% of a core"; the setting *Draw with the graphics chip* switched on: asked, answered, "Drawn by: The graphics chip", 38% of a core. On the PC the picture comes through the app's connection |
+| The app's pages drawn into pictures (`npm run shots`) | Games, Add games, Settings, as PNGs |
+
+Faults found by these runs, and fixed. **The place a game was left at could be taken for another game's for a moment**: the packed place was in the library before the note saying whose it is. The note is taken away first now. **WSL shuts down after a minute with nothing running in it**, and its next start empties `/tmp`, where the dev loader links the BIOS; the dev loader keeps WSL awake while it runs.
+
+**A file from a phone that was refused before it was read could reach the phone as a broken connection**, with the reason lost: the page answered while the file was still on its way. It showed as a test that failed once in five runs on Node 8. A small file is read to its end and thrown away before the answer now; a big one is answered and cut off, as before. ps1-idrive's page answers the same early way.
+
+A fifth was found by reading, not by a run, and it would have mattered on the car. **The loader's root part wrote a few small files into folders that belong to `nobody`, by name** (which game was left, the chip's answer, a list of discs, the BIOS off a stick), handed folders in there over to `nobody`, and cleared a game's folder in memory. The emulator is `nobody` and makes code from a game's data; a link left in one of those folders would have led root to any file on the head unit. All of that is done by a helper that is `nobody` now (`loader/pack.js`), and a test holds the service to it. ps1-idrive's loader has two of these spots, the ones this project copied (`loader/games.js`: the library's folders handed over through `statSync` and `chownSync`, and the disc list written by root). ps1-idrive was not touched.
+
+### How the picture gets to the screen: which kit, and why
+
+The brief asked that both kits be checked.
+
+- **The upstream kit** (cauliflowermossgrape/idrive7-apps at `64486c5`, the one ps1-idrive vendors) has no `video` operation. An app screen with `"chrome": false` talks to the renderer in the upstream dialect, where pixel pictures work and video files do not.
+- **The fork** (M850i-amn/idrive7-apps at `0dfa583`, in halflife-idrive and plex-idrive as `kit/`) has `video`. But its runtime differs from upstream's in every file (`renderd.js` by 264 lines, `record.js` 197, `display.js` 236, `mgu.js` 319, `canvas.js` 160), and those two projects follow another Store convention: the app is built on the head unit by `kit/tools/build.py`, and draws the whole screen itself.
+
+**Taken: the upstream kit, as ps1-idrive vendors it, with one patch** (`patches/idrive7-apps/video.patch`, 100 lines) that adds only the `video` operation, in the fork's own lines. So ps1-idrive's whole way of building, its PC emulator and its Store package carry over unchanged, and what differs from a kit that has run on this car is small enough to read. The app opens **a second connection** to the renderer in the native dialect, as a layer that holds nothing but the video, placed exactly over the picture's place (`app/videoview.js`, cut down from halflife-idrive's `fullview.js`). The page keeps the first connection, with the controller and the touch buttons, as in ps1-idrive and nes-idrive, and leaves the picture's place transparent, so either of the two layers may be on top.
+
+**This has not run on a car, and it is the part of the app most likely to need a second try there.** Two connections of one app, each with a layer, is what Half-Life and Plex do on this car; this pairing of one upstream and one native is new. If the renderer says it shows no video, the pictures go through the app's connection as in ps1-idrive: four times the bytes through Node 8, which will cost frames.
+
+The renderer keeps a video's shape (it fits the picture into its rectangle, centred), so a 640 x 448 picture would not fill a 4:3 or a 16:9 place. The emulator's frontend is therefore told the shape of the place (`ps2_shape=960x720` and the like) and makes the file's pictures in it: wider or higher than the console drew them, never smaller. The mixing across is done a byte at a time and has not been timed on an Atom.
+
+### What is not done, and not tried
+
+- **Anything on the car.**
+- **The loader as root.** On the PC it runs as the user. Becoming `nobody` for the page, the emulator and the helper, the socket's group, the firewall rule: the PS1 and NES loaders do these on the car with the same code, this one never has, and the helper's new jobs are new.
+- **A real game saving onto its memory card through the loader.** The card's path is tested with the stand-in and with Pad Test (which writes none); Grand Theft Auto III has been played by the emulator alone, not through the loader, and has not saved.
+- **A real GPU.** llvmpipe only.
+- **A real gamepad, a real phone, real sound.** Stand-ins, as in the siblings' tests.
+- **How hard L2 and R2 are pressed** does not reach the game through the app (the emulator's frontend takes it; the app's packet does not carry it yet). **A second player.** **Changing discs in mid-game.**
+- **A guess of the time before a file is sent from the phone.** The page shows the size and the room before, and the time left once the file is on its way.
+- **The cap for games from a phone**: the brief says to decide it together once the free space is known. Until then: one file of 3 GB at the most, and never more than the room the head unit gives (about 340 MB after what is kept back).
 
 ## The figures, and what they say
 
@@ -173,7 +234,7 @@ Everything in this table is **on the PC** (Ryzen 7 9800X3D, Windows 11, the Linu
 
 | What | Result |
 |---|---|
-| `loader/ps2-core`: LRPS2 at `29d310e` with this project's frontend, one static file for x86-64 Linux (musl), `-march=silvermont`, software renderer only | 6,366,712 bytes. `node core/build.js --check` builds it again and gets the same bytes. A build from nothing takes 26 seconds here |
+| `loader/ps2-core`: LRPS2 at `29d310e` with this project's frontend, one static file for x86-64 Linux (musl), `-march=silvermont`, software renderer only | 6,370,184 bytes now (6,366,712 when this table was written; the frontend has grown since). `node core/build.js --check` builds it again and gets the same bytes. A build from nothing takes 26 seconds here |
 | `ps2-core --version` | `ps2-core 1 LRPS2 29d310e` |
 | `ps2-core --check` (the light one, for the Store's check) | `ok`, in under 10 ms, 1.5 MB, writes nothing |
 | `ps2-core --check memory` (for the benchmark's second button) | All six steps `ok`: code written into memory and run; the console's memory taken from `/dev/shm` and mapped twice; 4 GB of addresses reserved; a page fault taken on purpose and handed back through the emulator's handler; a real fault ending the program with a plain exit code and no core file; and the emulator's own start (its memory, its 4 GB area, its handler) as far as the message that there is no BIOS. 20 ms, 14 MB, writes nothing |
@@ -232,6 +293,29 @@ With a GPU doing the drawing (the trial copy, `tools/bench.js --gl`), the proces
 | `tools/core.js`, `tools/bench.js`, `test/run.js`, `test/play.js` | new | Run `ps2-core` on the PC (through WSL), the timed runs under every setting, the tests |
 | `tools/scene.js`, `tools/scenes/gta3.json`, `tools/scenes/gta3-smoke.json` | new | Plays a game to a place with nobody at the gamepad and keeps the place; a recipe writes a whole way into one game down (button presses, frame counts and the console's clock, nothing of the game). For this, `ps2-core` learned `--pad` (a script for the gamepad), `--keep` (write the place the run ended at), `--clock` (what the console's clock shows when the game starts), and two more figures in a timed run's line: the time 99 frames in 100 stay within, and how many pictures differ from the one before (the game's own frame rate, which the emulator's does not tell) |
 
+### The app and the loader (Phase 3)
+
+Copied from ps1-idrive's working tree as it stood on this PC on 2026-12-11, under this project's names (`ps1` → `ps2`, port 8496, logging id `OACC`). What is not in this table changed in its names only.
+
+| File here | From | What changed, and why |
+|---|---|---|
+| `app/main.js` | ps1-idrive `app/main.js` | The settings are a PS2's and are passed on as the emulator's own options (`pcsx2_…`), each checked against `core/options.txt`. The picture goes to the video layer, and the page leaves its place open. The panel beside the picture shows the pace as "N of 60 a second", the load of all threads and of the busiest, who draws, and "Held: the head unit is too hot". The graphics chip is asked once when its setting is switched on. Says in plain words when no BIOS is there, and that FAT32 holds no file over 4 GB |
+| `app/app.json` | ps1-idrive | The settings: three picture widths; *Draw with the graphics chip* (off); a core of its own for the vector unit; let the game fall behind (the emulator's frame skipping); the console's processor clock; cores that help draw; mixing of colours; skip the console's start-up screen. Version 0.1.0 |
+| `app/videoview.js` | new, cut down from halflife-idrive's `fullview.js` | The second connection to the renderer, for the video layer alone (above) |
+| `app/game.js`, `app/picture.js`, `app/sound.js` | ps1-idrive | The play request says whether the GPU may draw and whether the renderer shows video; the answer says who draws and names the frame file. Three widths, each as high as the screen. 48000 Hz |
+| `loader/service.js` | ps1-idrive `loader/service.js` | A game's memory card and saved place live in memory while it runs and are packed into the library by a helper; one saved place in all; the BIOS is taken from the stick and is needed; the question to the graphics chip and its kept answer; `ps2-core-gl` started in the render device's group when the chip draws; the frame file; the heat read every 15 seconds and the game held at 95 C; the emulator's thread loads passed to the log; nothing written by root into `nobody`'s folders |
+| `loader/games.js` | ps1-idrive `loader/games.js` | What a game is (`.iso`, `.chd`, `.cso`, `.zso`, `.cue` with `.bin`); the stick's folder `ps2` or `playstation2`; the disc's own id read from its `SYSTEM.CNF`, and a PlayStation disc told from a PlayStation 2 one by it; the BIOS known by its 4 MB and its table of contents; 8 MB cards as PCSX2 reads them; 48 MB of the room kept for what games save |
+| `loader/pack.js` | new | The helper that is `nobody`: packs and unpacks a card and a place, and does the service's small writes |
+| `loader/page.js` | ps1-idrive `loader/page.js` | Takes the BIOS, and memory cards in and back out; says that a big game belongs on a stick |
+| `loader/core.js` | ps1-idrive | Two programs instead of one, and their arguments |
+| `loader/systemd/clucraft-ps2-loader.service` | ps1-idrive | `CPUQuota=250%` (was 200%), `MemoryLimit=1100M` (was 384M), `TimeoutStopSec=25` so a place can be packed when the service stops. `LimitCORE=1`, `Nice=10` and the rest as they were |
+| `loader/component.json`, `mgu-repo.json` | ps1-idrive | The names, the files, four programs in `crashNames` |
+| `loader/src/ps2-usbpipe`, `loader/src/ps2-sound` | ps1-idrive | Names only |
+| `loader/nft.js`, `unzip.js`, `covers.js`, `pictures.js`, `pad.js`, `sound.js`, `sockgroup.js`, `check.js`, `cleanup.js` | ps1-idrive | Names only |
+| `tools/setup.js`, `emu.js`, `loader-dev.js`, `build-store.js`, `prebuilt.js`, `build-car.js`, `licenses.js`, `shots.js`, `pad-try.js` | ps1-idrive | The names; the second kit patch; the dev loader links the BIOS named by `PS2_BIOS` and keeps WSL awake; the licences are this emulator's |
+| `tools/disc.js` | new | Makes a small PS2 disc image around a program, for the tests: no game is needed to test "a disc from a stick" |
+| `test/app.js`, `test/fake-*.js` | ps1-idrive `test/` | The same tests for what is the same; new ones for what is new. ps1-idrive's `tools/core-try.js` was not carried over (`test/play.js` and `tools/scene.js` do its job here) |
+
 ## What the reading found
 
 1. **The head unit lets the games' user keep about 390 MB in all** (this car, 2026-12-11, read by ps1-idrive). No PS2 game fits. Games can only be played from the USB stick; memory cards and saved places have to be small.
@@ -278,21 +362,36 @@ What the PC figures will be able to say: a floor. A game whose busiest thread ne
 
 ### Phase 2: the benchmark on the car
 
-Designed after Phase 1; this much is fixed by the brief and the rules.
+**Set aside at the owner's word on 2026-12-11.** No benchmark package was built. What it would have measured is in the app instead: the panel beside the picture shows the pace and the load, and the loader writes the temperature and the pace into the app's log every 15 seconds of a game.
 
-- **What the Store installs:** the tool `clucraft-ps2-loader` (the service's scripts, `ps2-core`, the sound's player, the licence texts) and the app `clucraft_ps2` with one drawn screen. The files under `/var/opt/clucraft-ps2-loader/versions/<version>`, two units and the Store's drop-ins in `/etc/systemd/system`, the programs' names on the crash handler's list and the unit's on the recovery manager's, the app in its own folder with its own user. **Undone** by removing the app, then the tool, in the Store.
-- **What it writes while it runs:** the BIOS copied from the stick into its own folder (4 MiB, with the two small files the emulator keeps beside it); the frame file and the console's memory in `/dev/shm`, which is memory; its figures into the app's log (2 MB at most). The emulator also makes six empty folders under its system folder when it loads a game.
-- **The service runs as `nobody` and nothing of it is root**, as halflife-idrive's does. The root part ps1-idrive's loader has is for the phone's firewall rule, which the benchmark does not have.
-- **The Store's check stays light:** the service answers, `ps2-core --check` runs (it takes no memory to speak of and writes nothing). Never the benchmark.
-- **Buttons, each its own, in this order:** (1) does it load, and has the processor what the build uses; (2) the recompiler's memory, as `nobody` (`--check memory`); (3) the sweep on saved places from the stick; (4) ten minutes of the best setting at the console's pace, a line every 15 s; (5) only with a yes: the plain EGL context probe, a separate small program, on a GBM device made from the render node (the PC trial's way in, which lets Mesa pick the device, is not it); (6) picture and sound once.
-- **It never starts by itself, runs only while parked, holds at the temperature ceiling, and has a Stop on the screen.**
+### Phase 3: the app and the loader on the PC
+
+Done: the section near the top of this file.
+
+### Phase 4: what to try on the car, one step at a time
+
+Nothing here is begun. Each step waits for the owner's word, and the next one for what the step before showed. Everything is installed and removed by the MGU Store; nothing is copied by hand.
+
+| | Step | What it writes on the head unit | How it is undone |
+|---|---|---|---|
+| 0 | The repository where the Store can read it: pushed, and public or with a token. **The owner's word, twice** (push; public) | Nothing | Make it private again |
+| 1 | *Optional, and cheap:* the read-only probe (`tools/probe/30-ps2.sh`, the ten allowed commands), and `df` with its own OK | Nothing | Nothing to undo. It would say which Mesa the car has, whether `libEGL.so.1` and `libgbm.so.1` are there under those names, how much room is free, and the PS1 emulator's self-check line |
+| 2 | In the Store: install **PS2**, then **PS2 game loader** | The loader's files under `/var/opt/clucraft-ps2-loader/versions/0.1.0` (17.4 MB) and its `current` link; two units and the Store's drop-ins in `/etc/systemd/system`; four names on the crash handler's list, the unit's on the recovery manager's; the app in its own `/var/opt/public/oap/oap_<uid>/` (1 MB) | Uninstall both in the Store |
+| 3 | Restart the head unit once, from the Store's settings. The Store then runs the loader's check: the service answers on its socket. No emulator runs | The socket in `/run` (memory) | If the check fails the Store takes the loader off by itself. Otherwise: uninstall |
+| 4 | Open the app with no stick in. It should show its pages, say that no BIOS is there, and list Pad Test | The library's seven empty folders in `/var/opt/clucraft-ps2-loader/library`; the app's settings in its own folder; lines in the app's log (2 MB at most). The loader's first lines say whether the emulator loads and whether the processor has what the build uses | Uninstall; the library is expected to go with the loader (untried) |
+| 5 | A stick with a folder `ps2/bios/` holding the owner's BIOS, put there by the owner. Then **Pad Test**, the processor drawing. The first time the emulator runs on the car, and the first time the picture goes through the video layer. To watch: is there a picture, "N of 60 a second", the load, the temperature in the log, and **is the HMI as smooth as before** | The BIOS into the library (4 MB, once). In memory only: the picture's file (under 2 MB), the console's memory, the game's folder. When Pad Test is left: its place, packed (a few megabytes), and a note of 30 bytes | Leave the game; uninstall takes the library |
+| 6 | A game from the stick, the processor drawing, ten minutes. These are the benchmark's figures: the pace, each thread's load, the temperature every 15 seconds | The game's memory card when it saves (tens of kilobytes, each time a new file that takes the old one's place). Its place when it is left (about 16 MB, in place of the one before) | The app's *Start over* forgets the place; the phone's page takes a card out |
+| 7 | **Only with a yes of its own:** the setting *Draw with the graphics chip*. Switching it on asks the chip once: `ps2-core-gl` opens `/dev/dri/renderD128`, makes a context plainly, reads what it got, draws nothing and ends. **This is the first step that touches the GPU, and the one with a risk to the screen** | The answer, a few hundred bytes (`gpu.json`), and the same lines in the log | Switch the setting off. If the screen hangs: the head unit's own restart |
+| 8 | **Only if 7 said yes, and with another yes:** Pad Test with the chip drawing, then the game. To watch besides the pace: the HMI, CarPlay, and the reversing camera's picture while a game is held | Nothing more than step 6 | Switch the setting off: the processor draws again |
+
+**What would count as a no:** the HMI stuttering at any step, whatever the game's pace; a temperature that reaches the hold; a pace far under 60 with every setting at its lightest.
 
 ## Decisions made so far, for the owner to overrule
 
 1. **The working folder was empty**, so `clucraft/ps2-idrive` was cloned into it. `nes-idrive`, `snes-idrive`, `halflife-idrive` and `plex-idrive` were cloned beside it, as CLAUDE.md says (plex-idrive for its copy of the kit). `ps1-idrive` was there, with uncommitted work of the owner's: read, not touched.
 2. **Other people's sources are read in `.cache/ref/`**, which git ignores: PCSX2, LRPS2, Play!, the Store, the upstream kit, one file of the Linux kernel.
 3. **The work is committed on branches**, `phase-0` and on top of it `phase-1`, not on `main`, and not pushed.
-4. **The kit:** halflife-idrive's copy (M850i-amn `0dfa583`), because it can show a frame file. Not copied yet.
+4. **The kit:** ~~halflife-idrive's copy~~ changed in Phase 3, see 31.
 5. **The probe's scripts:** halflife-idrive's `20-usb-snapshot.sh`, `90-free-space.sh` and `check.sh`, unchanged, and a new `30-ps2.sh`. All pass the check that they use only the ten allowed commands (on the PC). None has run on the car.
 6. **`.gitattributes`** as in the siblings: Unix line endings for everything that is piped to the head unit's shell or built there.
 7. **Fetched onto the PC for Phase 1:** zig 0.14.1 (pip, into `.cache/`, as ps1-idrive does), LRPS2 as a submodule, and the ps2dev project's container image for the Pad Test (`ps2dev/ps2dev`, 290 MB, pulled into WSL's Docker and named by its digest). Node 8.17 was taken from ps1-idrive's `.cache`, where its own tool had fetched and verified it.
@@ -319,16 +418,40 @@ Designed after Phase 1; this much is fixed by the brief and the rules.
 28. **The first report's "crossing" figures are withdrawn**, not kept beside the new ones: the place they were measured at cannot be made again.
 29. **One scene was dropped from the recipe after it was timed** (the crossing before the car is mended: 170 frames a second, much the same as after). I had named it for smoke that was not there under the recipe's clock.
 
+Made in Phase 3:
+
+30. **The app was built before the gate was passed**, at the owner's word (2026-12-11). The brief says not to build past the gate without it; the word was given, the gate was not passed.
+31. **The kit is the upstream one with a small patch for video, and the app opens a second connection for the picture** (the reasons are near the top of this file). The kit's submodule was cloned from ps1-idrive's checkout on this PC, at the same commit; nothing was fetched for it.
+32. **The emulator makes the frame file's pictures in the shape of their place on the screen**, because the renderer keeps a video's shape. Three widths: as on a TV (4:3, 960 wide), wider (16:9, 1280 wide), the whole screen. ps1-idrive's fourth, "the console's own dots", is gone: at 640 x 448 on a screen 720 high it is nearly the first.
+33. **Both emulator programs are in the loader, and the graphics chip is off as it comes.** Switching the app's setting on is what asks the chip, and what lets it draw if it answers well. **I have taken that switch as the place where the owner's yes is given on the car.** If the GPU should rather be out of reach until a version made for it, say so: it is two lines in `component.json` and one setting.
+34. **Where the game was left: one place in all, written when the game is left and when the loader stops.** Never on a timer. The brief asked for a proposal: this is it. What it costs: a head unit that loses power in mid-game goes back to where the game was last left; what the game itself saved is on its memory card.
+35. **Memory cards are kept packed, and are in memory while a game runs.** Looked at every 4 seconds, packed into the library once still for 2 seconds and changed. A blank card is not kept.
+36. **One BIOS in the library**: a new one takes the old one's place. Which console's it is, is the owner's to say; the PC's runs used SCPH-39001.
+37. **Of the room the head unit gives, 48 MB are kept for what games save** (three packed places side by side), and 512 MB of the disk stay free.
+38. **The game is held at 95 C and goes on at 85 C; `CPUQuota=250%`; `MemoryLimit=1100M`.** On the PC, with the processor drawing, Pad Test held 285 to 293 MB and Grand Theft Auto III 430 to 464 MB; with a GPU drawing the game held 620 to 793 MB in Phase 1's trial, and Pad Test 740 MB on the PC's software driver today; how much of that is the PC's driver is not known. On top comes the game's saved place for a moment (50 MB, in memory, which counts). The head unit had 2.2 GB available when it was read. Whether 1100 MB is enough for every game is not known.
+39. **Logging id `OACC`; both versions 0.1.0.**
+40. **The loader's root part writes nothing into `nobody`'s folders** (above). It costs a helper started for each small write.
+41. **The GPU draws only for a request that asks for it.** A play request that says nothing about the GPU gets the processor.
+42. **Pressure of L2 and R2, a second player, and a time guess before a phone's file is sent are left out of 0.1.0.**
+43. **`vgem` was loaded into the PC's WSL twice** (as root in WSL, `modprobe vgem`), to have a render node to try the GBM way against. It is gone after WSL restarts.
+44. **Read for this phase, on the PC:** the Store's `native/mgu-render/PROTOCOL.md`, through the GitHub CLI, for the video file's rules. Kept outside the repository.
+
+
 ## Waiting on the owner
 
-**The decision this report asks for:**
+**What this report asks:**
 
-0. **Stop here, or go to the car, and how far?** By the PC's figures the software renderer is out for Grand Theft Auto III (about half speed in a street), and with the GPU drawing the processor would be at the edge: enough by the one factor there is, not enough if the real factor is a third larger. The PC cannot say more. Three steps would, each needing its own word:
-   - **The read-only probe** (question 10). It changes nothing on the car, and it reads the PS1 emulator's self-check line, which is a recompiler's speed on this very processor: the factor everything above leans on.
-   - **The benchmark with the software renderer**, through the Store (Phase 2). It costs the Store package, one restart of the head unit, and a BIOS and a game on a stick. It measures the processor's side for real, the HMI's share and the heat.
-   - **The GPU**: the plain context probe first, and only if it passes, the hardware renderer. This is the step with a risk to the screen and the reversing camera's picture, and it is the only one that can turn "at the edge" into a yes or a no.
+0. **Is this what you meant by "build it for the car's GPU"?** An app and a loader that are ready for the Store as far as a PC can make them, the GPU renderer in them but switched off until you switch it on, and nothing on the car.
+1. **May the branch be pushed?** Everything is committed on `phase-1`, on this PC only. The Store can install only from a repository it can read.
+2. **The steps for the car** are in "Phase 4" above. Step 1, the read-only probe, is still the cheapest thing there is, and it would say before anything is installed whether the car's graphics library has what `ps2-core-gl` opens by name. It needs the key and the address.
+3. **The yes for the GPU on the car** is yours to give or keep (decision 33).
+4. **Where the game was left** (decision 34), **the phone's cap** (3 GB a file now, and never more than the room there is), **the temperature** (95 C and 85 C): say if any should be otherwise.
+5. **ps1-idrive's loader has the two root writes this project had** (`loader/games.js`). Worth the same fix there; it is your repository and I have not touched it.
+6. **A Linux build of Node 8 on this PC** would let the loader be run as root in WSL, so that becoming `nobody` is tried before the car. It would be a download (from nodejs.org); it waits for your word.
 
-2. **Other game dumps**, if the gate is to be judged on more than this one. A 2D game or a light early one would be the other end of the range. `node tools/bench.js --bios FILE --games FOLDER` times any game from its start; scenes inside a game need a recipe like `tools/scenes/gta3.json`, which takes about an hour a game to write.
+From before, still open:
+
+2b. **Other game dumps**, if more than one game is to be judged. `node tools/bench.js --bios FILE --games FOLDER` times any game from its start.
 
 The others of the brief's six:
 
@@ -354,6 +477,12 @@ New in Phase 1:
 14. **Free homebrew "that works the console harder":** none is on this PC. Name what you would accept, or say that I may pick and fetch some (open-source demos built from source in the same container would be my choice).
 
 ## Risks carried forward
+
+- **The app was built on an estimate, not on a measurement.** By the PC's figures the software renderer is too slow on the head unit for the one game measured, and the GPU renderer is at the edge if the head unit's GPU can run it at all. The first game on the car may simply say no.
+- **The picture's way to the screen is new** (two connections, one upstream and one native; a video layer under or over the page). It is the part most likely not to work the first time.
+- **The loader has never been root.** Everything that changes user is first tried on the car.
+- **`ps2-core-gl` asks the car for `libEGL.so.1` and `libgbm.so.1` by those names**, and for the functions of EGL 1.4 with the GBM platform. Another owner's car has them; this car's have not been read.
+- **A game through the whole loader with a save on its memory card has not been played**, on the PC or anywhere.
 
 - **LRPS2 is a moving tree** that nobody vouches for on x86. Wrong pictures or a crash in a game would make its frame rates worth nothing. The PC comparison with the official PCSX2 is there to catch that before the car.
 - **One game has run, for two minutes of its own time, by script.** Changing discs, a memory card written by a game, and hours of play have not been exercised. The emulator's database had no fix for this game and none was needed for what was seen.
