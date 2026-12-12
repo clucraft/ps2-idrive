@@ -1,13 +1,14 @@
 # Status
 
-Last updated 2026-12-12, after the app and its loader were built on the PC, pushed, and the loader was tried as root in the PC's WSL.
+Last updated 2026-12-12, after the app and its loader were built on the PC, the loader was tried as root in the PC's WSL, and the repository was made public.
 
 - **Nothing of this project has run on the car.** Every figure in this file is the PC's, and a PC figure says nothing about the car.
 - **Phase 0 (reading): done on the PC.** The read-only probe of the car has not been run: no key and no address have been given, and the owner asked on 2026-12-11 whether building could go on without it. It could, and did. What was read is in [RECON.md](RECON.md).
 - **Phase 1 (measuring on the PC): done for one game**, twice. With the software renderer the head unit is estimated too slow for Grand Theft Auto III: about half speed in a street, a third in rain. With a GPU doing the drawing the PC's figures no longer say no: one and a half to two and a half of the head unit's cores by the one factor there is, the busiest thread at or just under a frame's time. Whether the head unit's GPU and BMW's graphics library can run that renderer, and how fast, no PC figure can say. The tables are below, unchanged.
 - **Phase 2 (the benchmark on the car): set aside at the owner's word** (2026-12-11: "I would say skip the benchmark", and then "why can't you just build it for the car's gpu?"). **The gate in the brief has therefore not been passed. It has been stepped over.** The app's own panel and log give the figures the benchmark would have given, from the first game played.
 - **Phase 3 (the app and its loader, on the PC): built.** An app `clucraft_ps2` 0.1.0 and a loader `clucraft-ps2-loader` 0.1.0 as the Store wants them, two emulator programs (the processor draws; the graphics chip draws), the phone's page, the gamepad's and the sound's programs. On the PC the app plays Pad Test and a disc from a "stick" through the real loader and the real emulator with the owner's BIOS, and the tests pass on the PC's Node and on Node 8.17. The loader has been root in the PC's WSL, with the page, the emulator and its helper as `nobody` (2026-12-12). The next section says what ran and what did not.
-- **Pushed on 2026-12-12, at the owner's word:** the branch `phase-1`, and `main` moved forward to it. The repository is private, so the Store cannot read it yet.
+- **Pushed on 2026-12-12, at the owner's word:** the branch `phase-1`, and `main` moved forward to it.
+- **Public since 2026-12-12, at the owner's word**, so the Store can read it. Nothing has been installed from it, by anyone, as far as is known here. Before that the author on every commit was changed to the owner's GitHub name (decision 48).
 - **Phase 4 (the car): not begun.** The steps, what each writes on the head unit and how it is undone, are in "Phase 4: what to try on the car" below. Each waits for the owner's word.
 
 ## Phase 3: the app and its loader, on the PC
@@ -379,7 +380,7 @@ Nothing here is begun. Each step waits for the owner's word, and the next one fo
 
 | | Step | What it writes on the head unit | How it is undone |
 |---|---|---|---|
-| 0 | The repository where the Store can read it: pushed (done 2026-12-12, to `main`, private), and public or with a token. **The owner's word, twice** (push: given; public: not yet) | Nothing | Make it private again |
+| 0 | The repository where the Store can read it: pushed to `main`, and public. **The owner's word, twice** (both given, both done on 2026-12-12) | Nothing | Make it private again |
 | 1 | *Optional, and cheap:* the read-only probe (`tools/probe/30-ps2.sh`, the ten allowed commands), and `df` with its own OK | Nothing | Nothing to undo. It would say which Mesa the car has, whether `libEGL.so.1` and `libgbm.so.1` are there under those names, how much room is free, and the PS1 emulator's self-check line |
 | 2 | In the Store: install **PS2**, then **PS2 game loader** | The loader's files under `/var/opt/clucraft-ps2-loader/versions/0.1.0` (17.4 MB) and its `current` link; two units and the Store's drop-ins in `/etc/systemd/system`; four names on the crash handler's list, the unit's on the recovery manager's; the app in its own `/var/opt/public/oap/oap_<uid>/` (1 MB) | Uninstall both in the Store |
 | 3 | Restart the head unit once, from the Store's settings. The Store then runs the loader's check: the service answers on its socket. No emulator runs | The socket in `/run` (memory) | If the check fails the Store takes the loader off by itself. Otherwise: uninstall |
@@ -395,7 +396,7 @@ Nothing here is begun. Each step waits for the owner's word, and the next one fo
 
 1. **The working folder was empty**, so `clucraft/ps2-idrive` was cloned into it. `nes-idrive`, `snes-idrive`, `halflife-idrive` and `plex-idrive` were cloned beside it, as CLAUDE.md says (plex-idrive for its copy of the kit). `ps1-idrive` was there, with uncommitted work of the owner's: read, not touched.
 2. **Other people's sources are read in `.cache/ref/`**, which git ignores: PCSX2, LRPS2, Play!, the Store, the upstream kit, one file of the Linux kernel.
-3. **The work is committed on branches**, `phase-0` and on top of it `phase-1`. Pushed on 2026-12-12 at the owner's word, and `main` moved forward to `phase-1` (no force, no merge commit). What came after that push is local until the next one is asked for.
+3. **The work is committed on branches**, `phase-0` and on top of it `phase-1`. Pushed on 2026-12-12 at the owner's word, and `main` moved forward to `phase-1` (no force, no merge commit). What came after that push is local until the next one is asked for. The commits were written again on the same day (48); `phase-0` is local only.
 4. **The kit:** ~~halflife-idrive's copy~~ changed in Phase 3, see 31.
 5. **The probe's scripts:** halflife-idrive's `20-usb-snapshot.sh`, `90-free-space.sh` and `check.sh`, unchanged, and a new `30-ps2.sh`. All pass the check that they use only the ten allowed commands (on the PC). None has run on the car.
 6. **`.gitattributes`** as in the siblings: Unix line endings for everything that is piped to the head unit's shell or built there.
@@ -443,6 +444,7 @@ Made in Phase 3:
 45. **The loader was tried as root in the PC's WSL** (`tools/root-try.js`), on a Linux build of Node 8.17 that was on this PC already: ps1-idrive's own tool had fetched and verified it into its `.cache`. Nothing was downloaded. It wrote a folder in WSL's `/tmp` and `/dev/shm/clucraft-ps2`, and removed both. `vgem` was loaded into WSL a third time for it (43).
 46. **Removals in `nobody`'s folders are the helper's too** (`pack.js`: `drop`, `dropat`), not only writes. Where a game is running, the helper is not waited for: the game's sound passes through the service.
 47. **What a dead loader left in memory is taken away before the next loader's first game**, by the number of the process in its name, and only if no process of that number runs.
+48. **The commits carry the owner's GitHub name** (his word, 2026-12-12), and the repository is public (his word, the same day). All ten commits were written again with `clucraft` and GitHub's no-reply address for that account as author and committer. Their files, messages and dates are what they were; every commit's id is new; the first commit's signature could not be kept, because a signature covers the author's line. GitHub goes on showing a commit by its id after no branch points to it, so the new history was not pushed over the old one: the repository that held the old commits was renamed `ps2-idrive-old` and stays private, and `ps2-idrive` was made anew from the new history, checked, and then made public. This repository's own git setting names the no-reply address now; the PC-wide setting is as it was. Before it was public, every commit's files (the built programs too) and messages were searched for a mail address, the PC's user name, a path of this PC, a key or a token, and for a game, a BIOS or a probe's output by name: none. CLAUDE.md still reads "stays private until the owner says otherwise"; he has now said otherwise.
 
 
 ## Waiting on the owner
@@ -450,7 +452,7 @@ Made in Phase 3:
 **What this report asks:**
 
 0. **Is this what you meant by "build it for the car's GPU"?** An app and a loader that are ready for the Store as far as a PC can make them, the GPU renderer in them but switched off until you switch it on, and nothing on the car.
-1. **The repository is pushed and private.** The Store can install only from a repository it can read: public, or with a token. That is the owner's word to give (the brief: "Public only at my word"). His address is in every commit as its author and would be public with it.
+1. ~~The repository is pushed and private.~~ Public since 2026-12-12 at the owner's word, with his GitHub name on the commits (48). The private `ps2-idrive-old` holds the commits as they were before; it is his to keep or delete.
 2. **The steps for the car** are in "Phase 4" above. Step 1, the read-only probe, is still the cheapest thing there is, and it would say before anything is installed whether the car's graphics library has what `ps2-core-gl` opens by name. It needs the key and the address.
 3. **The yes for the GPU on the car** is yours to give or keep (decision 33).
 4. **Where the game was left** (decision 34), **the phone's cap** (3 GB a file now, and never more than the room there is), **the temperature** (95 C and 85 C): say if any should be otherwise.
