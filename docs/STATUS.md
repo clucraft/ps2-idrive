@@ -1,12 +1,13 @@
 # Status
 
-Last updated 2026-12-12, after the app and its loader were built on the PC.
+Last updated 2026-12-12, after the app and its loader were built on the PC, pushed, and the loader was tried as root in the PC's WSL.
 
 - **Nothing of this project has run on the car.** Every figure in this file is the PC's, and a PC figure says nothing about the car.
 - **Phase 0 (reading): done on the PC.** The read-only probe of the car has not been run: no key and no address have been given, and the owner asked on 2026-12-11 whether building could go on without it. It could, and did. What was read is in [RECON.md](RECON.md).
 - **Phase 1 (measuring on the PC): done for one game**, twice. With the software renderer the head unit is estimated too slow for Grand Theft Auto III: about half speed in a street, a third in rain. With a GPU doing the drawing the PC's figures no longer say no: one and a half to two and a half of the head unit's cores by the one factor there is, the busiest thread at or just under a frame's time. Whether the head unit's GPU and BMW's graphics library can run that renderer, and how fast, no PC figure can say. The tables are below, unchanged.
 - **Phase 2 (the benchmark on the car): set aside at the owner's word** (2026-12-11: "I would say skip the benchmark", and then "why can't you just build it for the car's gpu?"). **The gate in the brief has therefore not been passed. It has been stepped over.** The app's own panel and log give the figures the benchmark would have given, from the first game played.
-- **Phase 3 (the app and its loader, on the PC): built.** An app `clucraft_ps2` 0.1.0 and a loader `clucraft-ps2-loader` 0.1.0 as the Store wants them, two emulator programs (the processor draws; the graphics chip draws), the phone's page, the gamepad's and the sound's programs. On the PC the app plays Pad Test and a disc from a "stick" through the real loader and the real emulator with the owner's BIOS, and the tests pass on the PC's Node and on Node 8.17. The next section says what ran and what did not.
+- **Phase 3 (the app and its loader, on the PC): built.** An app `clucraft_ps2` 0.1.0 and a loader `clucraft-ps2-loader` 0.1.0 as the Store wants them, two emulator programs (the processor draws; the graphics chip draws), the phone's page, the gamepad's and the sound's programs. On the PC the app plays Pad Test and a disc from a "stick" through the real loader and the real emulator with the owner's BIOS, and the tests pass on the PC's Node and on Node 8.17. The loader has been root in the PC's WSL, with the page, the emulator and its helper as `nobody` (2026-12-12). The next section says what ran and what did not.
+- **Pushed on 2026-12-12, at the owner's word:** the branch `phase-1`, and `main` moved forward to it. The repository is private, so the Store cannot read it yet.
 - **Phase 4 (the car): not begun.** The steps, what each writes on the head unit and how it is undone, are in "Phase 4: what to try on the car" below. Each waits for the owner's word.
 
 ## Phase 3: the app and its loader, on the PC
@@ -30,8 +31,10 @@ Last updated 2026-12-12, after the app and its loader were built on the PC.
 
 | | |
 |---|---|
-| `npm test` and `npm run test:node8`, no BIOS named | `test/run.js` (the emulator alone): 17 of 17, and the group that needs a BIOS skipped. `test/app.js` (the app, the loader, the page, the Store package): 71 of 71, and the group that needs a BIOS skipped. The same on the PC's Node and on Node 8.17 |
-| The same with `PS2_BIOS=<the owner's file>` (linked into a scratch folder, never copied) | `test/run.js`: 22 of 22. `test/app.js`: 74 of 74. The same on both Nodes; the last full run was on 2026-12-12, after the last change to the code |
+| `npm test` and `npm run test:node8`, no BIOS named | `test/run.js` (the emulator alone): 17 of 17, and the group that needs a BIOS skipped. `test/app.js` (the app, the loader, the page, the Store package): 72 of 72, and the group that needs a BIOS skipped. The same on the PC's Node and on Node 8.17 |
+| The same with `PS2_BIOS=<the owner's file>` (linked into a scratch folder, never copied) | `test/run.js`: 22 of 22. `test/app.js`: 75 of 75. The same on both Nodes; the last full run was on 2026-12-12, after the last change to the code |
+| The same again on the Linux build of Node 8.17, inside WSL and not through Windows (2026-12-12) | 22 of 22 and 75 of 75. Here the loader hands the emulator the app's connection itself, as on the head unit, and the parts of the tests that only a Linux can run are run |
+| **The loader as root** (`npm run try:root`: inside WSL, as root there, on the Linux Node 8.17), 2026-12-12 | 7 of 7. The service is root and is told nothing about staying as it is. The library's folder is made by root and handed over; what is in it is made by `nobody`. A stand-in BIOS on a "stick" is taken in as `nobody`'s file. The phone's page runs as `nobody` in no other group; a memory card sent to it is `nobody`'s file and comes out again. Pad Test is played by the emulator as `nobody` in no other group, on the app's own connection, 59.9 of 59.94 a second; its place is packed by `nobody` and it goes on from there. A disc on the "stick" (root's, readable by everybody) is played. The graphics library is asked as `nobody` **in the group of the render node** (the kernel's `vgem` stand-in, `crw-rw---- root:render`, the shape of the car's `root:video`), and Pad Test is drawn that way. A kept place is forgotten. When the service ends, nothing it started is left, nothing of a game is left in memory, and every file in the library is `nobody`'s. **This is Ubuntu's kernel and the PC's graphics library, not the head unit's**, and not systemd: the socket handed over by systemd, the socket's group, the firewall rule, the gamepad's reader as the app's user and the sound's player in the sound group were not part of it |
 | Pad Test through the real loader, the processor drawing | 59.9 pictures of 640 x 448 a second (of 59.94), sound at 48000 Hz, a button changes the picture; all threads together 10% of one PC core; 285 MB. Left, its place is packed into the library and named as this game's; started again, it goes on from there. A blank memory card is not kept |
 | A disc on a "stick" (`tools/disc.js` makes a small PS2 disc image around Pad Test) | Listed with the disc's own id beside its name, started by the BIOS from the disc's `SYSTEM.CNF` |
 | The question to the graphics chip, then Pad Test with it drawing | On the PC's Mesa software driver (llvmpipe: desktop OpenGL 4.5 core): the question is answered, the answer kept, and the game draws at the same size and pace, all threads 37 to 40% of one PC core. **This is not a GPU, and not the car's graphics library.** The way in is the one the brief allows: EGL on a GBM device made from a render node, a context with no surface, made plainly. Tried on 2026-12-12 against a stand-in render node (the kernel's `vgem`, loaded into the PC's WSL for the purpose and gone with its next restart): the question is answered on `/dev/dri/renderD128`, and Pad Test draws through it, 302 pictures of 640 x 448 in a timed run. The test suite names no device and takes whichever way the PC's library offers |
@@ -42,6 +45,8 @@ Last updated 2026-12-12, after the app and its loader were built on the PC.
 Faults found by these runs, and fixed. **The place a game was left at could be taken for another game's for a moment**: the packed place was in the library before the note saying whose it is. The note is taken away first now. **WSL shuts down after a minute with nothing running in it**, and its next start empties `/tmp`, where the dev loader links the BIOS; the dev loader keeps WSL awake while it runs.
 
 **A file from a phone that was refused before it was read could reach the phone as a broken connection**, with the reason lost: the page answered while the file was still on its way. It showed as a test that failed once in five runs on Node 8. A small file is read to its end and thrown away before the answer now; a big one is answered and cut off, as before. ps1-idrive's page answers the same early way.
+
+Two more came out of the trial as root (2026-12-12). **Root still removed a few files by name in `nobody`'s folders**: where a game was left and its note, and the 50 MB of a game's place in memory. A folder swapped for a link would have had root remove a file of those names somewhere else. The helper removes them now, as `nobody`, and a test holds the service to one removal by name, its own socket. **A loader that ended in mid-game left that game's 50 MB in memory** until the head unit's next start (seen when the trial itself crashed on a mistake of mine). Before its first game a loader now has what a loader that is gone left there taken away.
 
 A fifth was found by reading, not by a run, and it would have mattered on the car. **The loader's root part wrote a few small files into folders that belong to `nobody`, by name** (which game was left, the chip's answer, a list of discs, the BIOS off a stick), handed folders in there over to `nobody`, and cleared a game's folder in memory. The emulator is `nobody` and makes code from a game's data; a link left in one of those folders would have led root to any file on the head unit. All of that is done by a helper that is `nobody` now (`loader/pack.js`), and a test holds the service to it. ps1-idrive's loader has two of these spots, the ones this project copied (`loader/games.js`: the library's folders handed over through `statSync` and `chownSync`, and the disc list written by root). ps1-idrive was not touched.
 
@@ -61,7 +66,7 @@ The renderer keeps a video's shape (it fits the picture into its rectangle, cent
 ### What is not done, and not tried
 
 - **Anything on the car.**
-- **The loader as root.** On the PC it runs as the user. Becoming `nobody` for the page, the emulator and the helper, the socket's group, the firewall rule: the PS1 and NES loaders do these on the car with the same code, this one never has, and the helper's new jobs are new.
+- **The loader as root on a head unit.** In the PC's WSL it has been root, and the page, the emulator and the helper were `nobody` (above). Not tried anywhere: the socket that systemd hands over and its group, the firewall rule, the gamepad's reader as the app's user, the sound's player in the sound group. The PS1 and NES loaders do these on the car with the same code.
 - **A real game saving onto its memory card through the loader.** The card's path is tested with the stand-in and with Pad Test (which writes none); Grand Theft Auto III has been played by the emulator alone, not through the loader, and has not saved.
 - **A real GPU.** llvmpipe only.
 - **A real gamepad, a real phone, real sound.** Stand-ins, as in the siblings' tests.
@@ -374,7 +379,7 @@ Nothing here is begun. Each step waits for the owner's word, and the next one fo
 
 | | Step | What it writes on the head unit | How it is undone |
 |---|---|---|---|
-| 0 | The repository where the Store can read it: pushed, and public or with a token. **The owner's word, twice** (push; public) | Nothing | Make it private again |
+| 0 | The repository where the Store can read it: pushed (done 2026-12-12, to `main`, private), and public or with a token. **The owner's word, twice** (push: given; public: not yet) | Nothing | Make it private again |
 | 1 | *Optional, and cheap:* the read-only probe (`tools/probe/30-ps2.sh`, the ten allowed commands), and `df` with its own OK | Nothing | Nothing to undo. It would say which Mesa the car has, whether `libEGL.so.1` and `libgbm.so.1` are there under those names, how much room is free, and the PS1 emulator's self-check line |
 | 2 | In the Store: install **PS2**, then **PS2 game loader** | The loader's files under `/var/opt/clucraft-ps2-loader/versions/0.1.0` (17.4 MB) and its `current` link; two units and the Store's drop-ins in `/etc/systemd/system`; four names on the crash handler's list, the unit's on the recovery manager's; the app in its own `/var/opt/public/oap/oap_<uid>/` (1 MB) | Uninstall both in the Store |
 | 3 | Restart the head unit once, from the Store's settings. The Store then runs the loader's check: the service answers on its socket. No emulator runs | The socket in `/run` (memory) | If the check fails the Store takes the loader off by itself. Otherwise: uninstall |
@@ -390,7 +395,7 @@ Nothing here is begun. Each step waits for the owner's word, and the next one fo
 
 1. **The working folder was empty**, so `clucraft/ps2-idrive` was cloned into it. `nes-idrive`, `snes-idrive`, `halflife-idrive` and `plex-idrive` were cloned beside it, as CLAUDE.md says (plex-idrive for its copy of the kit). `ps1-idrive` was there, with uncommitted work of the owner's: read, not touched.
 2. **Other people's sources are read in `.cache/ref/`**, which git ignores: PCSX2, LRPS2, Play!, the Store, the upstream kit, one file of the Linux kernel.
-3. **The work is committed on branches**, `phase-0` and on top of it `phase-1`, not on `main`, and not pushed.
+3. **The work is committed on branches**, `phase-0` and on top of it `phase-1`. Pushed on 2026-12-12 at the owner's word, and `main` moved forward to `phase-1` (no force, no merge commit). What came after that push is local until the next one is asked for.
 4. **The kit:** ~~halflife-idrive's copy~~ changed in Phase 3, see 31.
 5. **The probe's scripts:** halflife-idrive's `20-usb-snapshot.sh`, `90-free-space.sh` and `check.sh`, unchanged, and a new `30-ps2.sh`. All pass the check that they use only the ten allowed commands (on the PC). None has run on the car.
 6. **`.gitattributes`** as in the siblings: Unix line endings for everything that is piped to the head unit's shell or built there.
@@ -435,6 +440,9 @@ Made in Phase 3:
 42. **Pressure of L2 and R2, a second player, and a time guess before a phone's file is sent are left out of 0.1.0.**
 43. **`vgem` was loaded into the PC's WSL twice** (as root in WSL, `modprobe vgem`), to have a render node to try the GBM way against. It is gone after WSL restarts.
 44. **Read for this phase, on the PC:** the Store's `native/mgu-render/PROTOCOL.md`, through the GitHub CLI, for the video file's rules. Kept outside the repository.
+45. **The loader was tried as root in the PC's WSL** (`tools/root-try.js`), on a Linux build of Node 8.17 that was on this PC already: ps1-idrive's own tool had fetched and verified it into its `.cache`. Nothing was downloaded. It wrote a folder in WSL's `/tmp` and `/dev/shm/clucraft-ps2`, and removed both. `vgem` was loaded into WSL a third time for it (43).
+46. **Removals in `nobody`'s folders are the helper's too** (`pack.js`: `drop`, `dropat`), not only writes. Where a game is running, the helper is not waited for: the game's sound passes through the service.
+47. **What a dead loader left in memory is taken away before the next loader's first game**, by the number of the process in its name, and only if no process of that number runs.
 
 
 ## Waiting on the owner
@@ -442,12 +450,12 @@ Made in Phase 3:
 **What this report asks:**
 
 0. **Is this what you meant by "build it for the car's GPU"?** An app and a loader that are ready for the Store as far as a PC can make them, the GPU renderer in them but switched off until you switch it on, and nothing on the car.
-1. **May the branch be pushed?** Everything is committed on `phase-1`, on this PC only. The Store can install only from a repository it can read.
+1. **The repository is pushed and private.** The Store can install only from a repository it can read: public, or with a token. That is the owner's word to give (the brief: "Public only at my word"). His address is in every commit as its author and would be public with it.
 2. **The steps for the car** are in "Phase 4" above. Step 1, the read-only probe, is still the cheapest thing there is, and it would say before anything is installed whether the car's graphics library has what `ps2-core-gl` opens by name. It needs the key and the address.
 3. **The yes for the GPU on the car** is yours to give or keep (decision 33).
 4. **Where the game was left** (decision 34), **the phone's cap** (3 GB a file now, and never more than the room there is), **the temperature** (95 C and 85 C): say if any should be otherwise.
 5. **ps1-idrive's loader has the two root writes this project had** (`loader/games.js`). Worth the same fix there; it is your repository and I have not touched it.
-6. **A Linux build of Node 8 on this PC** would let the loader be run as root in WSL, so that becoming `nobody` is tried before the car. It would be a download (from nodejs.org); it waits for your word.
+6. ~~A Linux build of Node 8 on this PC~~ One was here already, in ps1-idrive's `.cache`; the loader has been root in WSL with it (above).
 
 From before, still open:
 
@@ -480,7 +488,7 @@ New in Phase 1:
 
 - **The app was built on an estimate, not on a measurement.** By the PC's figures the software renderer is too slow on the head unit for the one game measured, and the GPU renderer is at the edge if the head unit's GPU can run it at all. The first game on the car may simply say no.
 - **The picture's way to the screen is new** (two connections, one upstream and one native; a video layer under or over the page). It is the part most likely not to work the first time.
-- **The loader has never been root.** Everything that changes user is first tried on the car.
+- **The loader has been root only in a PC's WSL.** The changes of user work there. What systemd does on the head unit (the socket, its group, the limits), the firewall rule and the two programs for the gamepad and the sound are first tried on the car.
 - **`ps2-core-gl` asks the car for `libEGL.so.1` and `libgbm.so.1` by those names**, and for the functions of EGL 1.4 with the GBM platform. Another owner's car has them; this car's have not been read.
 - **A game through the whole loader with a save on its memory card has not been played**, on the PC or anywhere.
 

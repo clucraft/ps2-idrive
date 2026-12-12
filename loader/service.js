@@ -495,6 +495,25 @@ function createService(opts) {
     // (the helper is "nobody", and so is everything that is written to or taken out of a folder of nobody's: this
     // service is root on the head unit, and a link left in such a folder would lead root anywhere - pack.js)
     function pack(how, from, to, as, done) { helper([how, from, to], as, done); }
+    /** files of a game in memory or in the library, removed by their owner; waited for (a game is not running then) */
+    function drop(files, as) { try { games.asOwner(['drop'].concat(files), as); } catch (e) { log('state: ' + (e.code || e.message)); return false; } return true; }
+    // A loader that ended in mid-game (a crash, the power) never took away what that game had in memory: 50 MB of
+    // where it was, and its memory card. Before the first game of this loader, its owner takes away what belongs
+    // to a loader that is no longer running. (Told by /proc: where there is none, nothing is taken away.)
+    const alive = o.alive || (fs.existsSync('/proc/self') ? (pid) => fs.existsSync('/proc/' + pid) : null);
+    let swept = false;
+    function sweep(dir, as) {
+        if (swept || !alive) return;
+        swept = true;
+        let names = [];
+        try { names = fs.readdirSync(dir); } catch (e) { return; }
+        names.forEach((n) => {
+            const m = /^(state|cards)-(\d+)-\d+$/.exec(n);
+            if (!m || Number(m[2]) === process.pid || alive(Number(m[2]))) return;
+            log('state: ' + n + ' was left in memory by a loader that is gone: taken away');
+            helper(m[1] === 'cards' ? ['clear', path.join(dir, n)] : ['drop', path.join(dir, n)], as, (e) => { if (e) log('state: ' + e.message); });
+        });
+    }
     function helper(args, as, done) {
         packing++;
         packs = packs.then(() => new Promise((res) => {
@@ -565,14 +584,15 @@ function createService(opts) {
     /** the emulator has ended: what it left in memory is packed into the library, and named as this game's */
     function keep(run) {
         let size = 0;
-        try { size = fs.statSync(run.raw).size; } catch (e) { return; }
-        if (!size) { try { fs.unlinkSync(run.raw); } catch (e) { /* gone */ } return; }
+        try { const st = fs.lstatSync(run.raw); if (!st.isFile()) return; size = st.size; } catch (e) { return; }
+        if (!size) { drop([run.raw], run.user); return; }
         // One place is kept in all, and a note says whose. The note goes first: from here until the new place is in
         // the library and named, the place kept is nobody's, and never one game's taken for another's.
         const last = path.join(path.dirname(run.state), 'last.json');
-        try { fs.unlinkSync(last); } catch (e) { /* none */ }
+        // (a note that cannot be taken away would go on naming the game before: then nothing is packed over its place)
+        if (!drop([last], run.user)) { drop([run.raw], run.user); return; }
         pack('pack', run.raw, run.state, run.user, (e) => {
-            try { fs.unlinkSync(run.raw); } catch (e2) { /* gone */ }
+            drop([run.raw], run.user);
             if (e) return log('state: where ' + run.name + ' was left could not be kept: ' + e.message);
             try {
                 games.put(last, JSON.stringify({ game: run.save }) + '\n', run.user);
@@ -607,6 +627,7 @@ function createService(opts) {
             if (!o.systemSeen && !games.biosList(o.library).length) throw games.refused('No PlayStation 2 BIOS is here yet. Put your own console\'s BIOS file in a folder "ps2/bios" on the USB stick, or send it from a phone');
             user = useGpu ? gpuAs(as) : as;
             dir = scratch(user);
+            sweep(dir, as);
         } catch (e) {
             if (!e.refused) log('game: ' + e.message);
             return say(c, { ok: false, error: e.refused ? e.message : 'The game cannot be started: ' + (e.code || e.message) });
@@ -694,7 +715,9 @@ function createService(opts) {
                 // once the emulator has read it, those 50 MB of memory are given back (unless it has written a newer one by then)
                 let at = 0;
                 try { at = fs.lstatSync(raw).mtime.getTime(); } catch (e2) { return; }
-                setTimeout(() => { try { if (fs.lstatSync(raw).mtime.getTime() === at) fs.unlinkSync(raw); } catch (e3) { /* gone */ } }, o.stateReadMs || 45000);
+                // (by its owner, and only if it is still the one that was read: the helper looks again as it removes it.
+                // Not waited for: a game runs, and its sound passes through this process)
+                setTimeout(() => helper(['dropat', raw, String(at)], as, () => {}), o.stateReadMs || 45000);
             });
         };
         if (!fs.existsSync(r.card)) return then();
@@ -771,7 +794,7 @@ function createService(opts) {
         if (m.cmd === 'sound') return say(c, soundOn(c, m.rate));
         if (m.cmd === 'games') return say(c, gameList());
         if (m.cmd === 'cover') return coverFor(c, String(m.id || '').slice(0, 400));
-        if (m.cmd === 'forget') return say(c, { ok: true, forgotten: games.forget(where(), String(m.id || '')) });
+        if (m.cmd === 'forget') { let as = null; try { as = lesser(); } catch (e) { return say(c, { ok: false, error: e.message }); } return say(c, { ok: true, forgotten: games.forget(where(as), String(m.id || '')) }); }
         if (m.cmd === 'play') return play(c, m);
         if (m.cmd === 'gpu') return m.ask === true ? gpuProbe(c) : say(c, { ok: true, gpu: gpuView() });
         say(c, { ok: false, error: 'unknown: ' + m.cmd.slice(0, 20) });

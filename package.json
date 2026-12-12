@@ -22,6 +22,7 @@
     "licenses": "node tools/licenses.js",
     "shots": "node tools/shots.js",
     "bench": "node tools/bench.js",
-    "scene": "node tools/scene.js"
+    "scene": "node tools/scene.js",
+    "try:root": "node tools/root-try.js"
   }
 }

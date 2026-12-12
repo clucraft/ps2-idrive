@@ -958,10 +958,31 @@ const zipOf = (files) => {
             assert.throws(() => run(['clear', cards]), /./);
             assert.strictEqual(fs.readFileSync(other, 'utf8'), 'untouched');
         }
-        // the service and the games module: no write, hand-over, folder or removal of a folder by name but these
+        // removing: a plain file goes, one that is not there is no error, a folder is refused, and a link goes as the link it is
+        const gone = put(path.join(dir, 'shm', 'state-1-1'), 'where a game was');
+        run(['drop', gone, path.join(dir, 'shm', 'never-there')]);
+        assert(!fs.existsSync(gone));
+        assert.throws(() => run(['drop', path.join(dir, 'lib', 'saves')]), /./);
+        assert(fs.existsSync(path.join(dir, 'lib', 'saves', 'last.json')), 'a folder was removed with what is in it');
+        if (links) {
+            fs.symlinkSync(other, path.join(dir, 'shm', 'state-1-2'), 'file');
+            run(['drop', path.join(dir, 'shm', 'state-1-2')]);
+            assert.deepStrictEqual([fs.readFileSync(other, 'utf8'), fs.readdirSync(path.join(dir, 'shm')).indexOf('state-1-2')], ['untouched', -1]);
+        }
+        // ...and only if it is still the file that was looked at: one written anew since then stays
+        const read = put(path.join(dir, 'shm', 'state-1-3'), 'read by the emulator'), at = fs.lstatSync(read).mtime.getTime();
+        assert.strictEqual(String(run(['dropat', read, String(at + 1000)])).trim(), '');
+        assert(fs.existsSync(read), 'a file written since it was looked at was removed');
+        run(['dropat', read, String(at)]);
+        assert(!fs.existsSync(read));
+        run(['dropat', read, String(at)]);                       // gone already: no error
+        // the service and the games module: no write, hand-over, folder or removal by name but these
         const src = (f) => fs.readFileSync(path.join(ROOT, 'loader', f), 'utf8'), count = (t, re) => (t.match(re) || []).length;
         assert.deepStrictEqual([count(src('service.js'), /writeFileSync|renameSync|rmdirSync|appendFileSync|createWriteStream/g), count(src('service.js'), /chownSync/g), count(src('service.js'), /mkdirSync/g)], [0, 1, 1],
             'service.js: only the folder in memory is made and handed over, once, while it is still root\'s');
+        assert.deepStrictEqual([count(src('service.js'), /unlinkSync/g), /if \(!systemd\) \{ try \{ fs\.unlinkSync\(socket\)/.test(src('service.js'))], [1, true], 'service.js removes one thing by name: its own socket, in a folder of root\'s');
+        const forget = /\nfunction forget\([\s\S]*?\n}\n/.exec(src('games.js'))[0];
+        assert(!/unlinkSync|rmdirSync/.test(forget) && /asOwner\(\['drop'/.test(forget), 'games.js: where a game was left is forgotten by the library\'s owner');
         assert.deepStrictEqual([count(src('games.js'), /writeFileSync|renameSync|createWriteStream/g), count(src('games.js'), /chownSync/g)], [0, 1], 'games.js: only the library\'s own folder is handed over');
         assert(/useGpu = m\.gpu === true &&/.test(src('service.js')), 'the GPU draws only for a request that asks for it');
         return links && dirLink ? 'with links' : 'this computer lets this user make no ' + (links ? 'folder links' : 'links') + ': that part was not tried here';
@@ -1906,6 +1927,25 @@ const zipOf = (files) => {
     const spec = json('app/app.json');
     const GAME_FILE = /\.(cue|bin|chd|pbp|iso|img|mdf|mds|ccd|sub|m3u|zip|mcd|state|rom)$/i;
     let entry = null, output = null, members = [];
+    await check('play: what a loader that is gone left in memory (a game\'s place, its memory card) is taken away before the first game; what belongs to a loader that still runs, or to nobody, is left', async () => {
+        const lib2 = path.join(tmp, 'swept-library'), shm2 = path.join(tmp, 'swept-shm'), mem = path.join(shm2, 'clucraft-ps2'), said2 = [];
+        put(path.join(mem, 'state-4000001-3'), Buffer.alloc(1000, 1));
+        put(path.join(mem, 'cards-4000001-3', 'Old Game.ps2'), 'card'); put(path.join(mem, 'cards-4000001-3', 'Old Game.ps2.sum'), 'sum');
+        put(path.join(mem, 'state-4000002-1'), 'of a loader that runs');
+        put(path.join(mem, 'something else'), 'not the loader\'s');
+        const service = loader.service.createService({ listen: sock('swept'), library: lib2, media: path.join(tmp, 'no-media'), builtIn: BUILT_IN, nft: null, asSelf: true, exit: false, idleMs: 1e9, soundPipe: null,
+            systemSeen: 'stand-in', shm: shm2, frames: false, gpuNode: null, alive: (pid) => pid !== 4000001, log: (s) => said2.push(s) });
+        try {
+            const g = new Game({ socket: sock('swept'), log });
+            g.start('own/Pad_Test.elf', { resume: false });
+            await until('the game', () => g.step === 'ready' || g.step === 'ended', 400);
+            assert.strictEqual(g.step, 'ready', said2.slice(-4).join(' | '));
+            await until('what was left to be gone', () => !fs.existsSync(path.join(mem, 'state-4000001-3')) && !fs.existsSync(path.join(mem, 'cards-4000001-3')), 200);
+            assert.deepStrictEqual([fs.existsSync(path.join(mem, 'state-4000002-1')), fs.existsSync(path.join(mem, 'something else'))], [true, true]);
+            assert.strictEqual(said2.filter((l) => /left in memory by a loader that is gone/.test(l)).length, 2, said2.join(' | '));
+            await g.stop(false);
+        } finally { service.stop(0); await sleep(300); }
+    });
     await check('store: mgu-repo.json lists the app with a build script and a committed output', () => {
         const repo = json('mgu-repo.json');
         assert(repo.schema === 1 && Array.isArray(repo.components) && repo.components.length === 1, 'schema 1 with one component');

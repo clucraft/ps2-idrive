@@ -343,8 +343,12 @@ function resolve(o, id) {
 function forget(o, id) {
     const lib = (o && o.library) || LIBRARY, game = list(o).filter((g) => g.id === id)[0];
     if (!game || lastOf(lib) !== saveName(game)) return false;
-    try { fs.unlinkSync(path.join(lib, 'saves', 'last.json')); } catch (e) { /* none */ }
-    try { fs.unlinkSync(path.join(lib, 'saves', 'last.state.gz')); return true; } catch (e) { return false; }
+    const state = path.join(lib, 'saves', 'last.state.gz');
+    let was = false;
+    try { was = fs.lstatSync(state).isFile(); } catch (e) { /* none */ }
+    // (the note first; removed by the library's owner, o.as, as everything in the library is)
+    try { asOwner(['drop', path.join(lib, 'saves', 'last.json'), state], o && o.as); } catch (e) { return false; }
+    return was;
 }
 
 /* ---------- the BIOS ---------- */

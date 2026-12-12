@@ -119,17 +119,39 @@ function clear(dir) {
     return 'cleared';
 }
 
-/** one of the three, in this process: for a loader that is the library's owner already (a PC, the tests) */
+/** the files `files` are removed: plain files, and links as the links they are. A folder is left alone; one that is not there is no error */
+function drop(files) {
+    files.forEach((f) => {
+        let st = null;
+        try { st = fs.lstatSync(f); } catch (e) { return; }
+        if (st.isDirectory()) throw new Error(f + ' is a folder');
+        try { fs.unlinkSync(f); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    });
+    return 'dropped';
+}
+
+/** the file `file` is removed if it was last written at `at` (milliseconds): not one that has been written anew since it was looked at */
+function dropat(file, at) {
+    let st = null;
+    try { st = fs.lstatSync(file); } catch (e) { return 'gone'; }
+    if (!st.isFile() || String(st.mtime.getTime()) !== String(at)) return 'left';
+    fs.unlinkSync(file);
+    return 'dropped';
+}
+
+/** one of the small things, in this process: for a loader that is the library's owner already (a PC, the tests) */
 function does(args, input) {
     if (args[0] === 'put' && args.length === 2) return put(args[1], input || '');
     if (args[0] === 'folders' && args.length >= 3) return folders(args[1], args.slice(2));
     if (args[0] === 'clear' && args.length === 2) return clear(args[1]);
-    throw new Error('pack: put FILE | folders MODE DIR... | clear DIR');
+    if (args[0] === 'drop' && args.length >= 2) return drop(args.slice(1));
+    if (args[0] === 'dropat' && args.length === 3) return dropat(args[1], args[2]);
+    throw new Error('pack: put FILE | folders MODE DIR... | clear DIR | drop FILE... | dropat FILE TIME');
 }
 
 if (require.main === module) {
     const a = process.argv.slice(2);
-    if (['put', 'folders', 'clear'].indexOf(a[0]) >= 0) {
+    if (['put', 'folders', 'clear', 'drop', 'dropat'].indexOf(a[0]) >= 0) {
         const go = (input) => { try { does(a, input); } catch (e) { console.error('pack: ' + (e.code ? e.code + ' ' : '') + (e.message || '')); process.exitCode = 1; } };
         if (a[0] !== 'put') go(null);
         else {
@@ -144,4 +166,4 @@ if (require.main === module) {
         try { console.log(a[0] === 'card' ? card(a[1], a[2]) : uncard(a[1], a[2])); } catch (e) { console.error('pack: ' + (e.code || e.message)); process.exitCode = 1; }
     } else run(a[0], a[1], a[2], (e) => { if (e) { console.error('pack: ' + (e.code || e.message)); process.exitCode = 1; } });
 }
-module.exports = { run, card, uncard, put, folders, clear, does };
+module.exports = { run, card, uncard, put, folders, clear, drop, dropat, does };
