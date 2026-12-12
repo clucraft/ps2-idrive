@@ -12,6 +12,9 @@ const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const BIN = process.env.PS2_CORE || path.join(ROOT, 'loader', 'ps2-core');
+/* the emulator with the GPU renderer: a glibc program that names the head unit's program loader */
+const GL_BIN = process.env.PS2_CORE_GL || path.join(ROOT, 'loader', 'ps2-core-gl');
+const CAR_LD = '/lib/ld-linux-x86-64.so.2';
 const WIN = process.platform === 'win32';
 
 function wslPath(p) {
@@ -21,13 +24,26 @@ function wslPath(p) {
 /** a path as the program will see it */
 const seen = (p) => (WIN ? wslPath(p) : p);
 
-/** opt.cpus: the processors it may use, as taskset takes them ("0,2,4,6"); opt.env: { NAME: value } */
+let ld = null;
+/** ps2-core-gl names the program loader where the head unit has it (/lib). Most PCs' Linux keeps it in /lib64, so
+ * there the program is started through the PC's own loader: '' where the head unit's path works as it is. */
+function glLoader() {
+    if (ld === null) {
+        ld = '';
+        try { ld = sh('for p in ' + CAR_LD + ' /lib64/ld-linux-x86-64.so.2 /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2; do if [ -e $p ]; then echo $p; break; fi; done'); } catch (e) { /* as it is */ }
+        if (ld === CAR_LD) ld = '';
+    }
+    return ld;
+}
+
+/** opt.cpus: the processors it may use, as taskset takes them ("0,2,4,6"); opt.env: { NAME: value };
+ * opt.gl: the emulator with the GPU renderer (loader/ps2-core-gl) in place of the static one */
 function command(args, opt) {
     opt = opt || {};
     const flat = args.map((a) => (a && typeof a === 'object' ? seen(a.path) : String(a)));
     const env = Object.keys(opt.env || {}).map((k) => k + '=' + opt.env[k]);
     const pre = (env.length ? ['env'].concat(env) : []).concat(opt.cpus ? ['taskset', '-c', String(opt.cpus)] : []);
-    const all = pre.concat([seen(BIN)], flat);
+    const all = pre.concat(opt.gl && glLoader() ? [glLoader()] : [], [seen(opt.gl ? GL_BIN : BIN)], flat);
     if (WIN) return { file: 'wsl.exe', args: ['-e'].concat(all), how: 'wsl' };
     return { file: all[0], args: all.slice(1), how: 'linux' };
 }
@@ -84,4 +100,4 @@ function mkdirs(dir) {
     try { fs.mkdirSync(d); } catch (e) { if (e.code !== 'EEXIST') throw e; }
 }
 
-module.exports = { BIN, ROOT, command, present, canRun, ask, wslPath, seen, sh, q, scratch, drop, mkdirs };
+module.exports = { BIN, GL_BIN, ROOT, command, present, canRun, ask, wslPath, seen, sh, q, scratch, drop, mkdirs };

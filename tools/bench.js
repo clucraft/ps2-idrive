@@ -20,9 +20,9 @@
  * --cpus   the processors the emulator may use, as taskset takes them. The head unit has four slow ones and its
  *          own software keeps about one and a half of them busy.
  * --slow   also the settings that are only there to show how slow they are (the interpreter).
- * --gl     a GPU does the drawing: desktop OpenGL ("core") or OpenGL ES ("es"). ONLY A TRIAL BUILD KNOWS THIS, one
- *          made with `node core/build.js --gl --out DIR` and chosen with the environment's PS2_CORE=DIR/ps2-core;
- *          loader/ps2-core has no such thing in it. For the PC only (core/gl_trial.h).
+ * --gl     a GPU does the drawing: desktop OpenGL ("core") or OpenGL ES ("es"). The emulator is then
+ *          loader/ps2-core-gl (node core/build.js --gl), which is the one with the GPU renderer;
+ *          loader/ps2-core has no such thing in it. Here it is this computer's GPU that draws (core/gpu.h).
  * --env    something for the emulator's environment, such as GALLIUM_DRIVER=d3d12, which under WSL has Mesa use
  *          the PC's GPU and not draw with the processor.
  *
@@ -131,7 +131,7 @@ function run(scratch, scene, setting, o) {
     const vars = Object.assign({}, scene.vars || {}, setting.vars);
     Object.keys(vars).forEach((k) => args.push('--var', k + '=' + vars[k]));
     if (o.gl) args.push('--gl', o.gl);
-    const r = core.ask(args, o.timeout, { cpus: o.cpus, env: o.env });
+    const r = core.ask(args, o.timeout, { cpus: o.cpus, env: o.env, gl: !!o.gl });
     const line = r.out.split('\n').filter((l) => l[0] === '{').pop();
     let j = null;
     try { j = line ? JSON.parse(line) : null; } catch (e) { j = null; }
@@ -184,7 +184,7 @@ function main(argv) {
     core.mkdirs(path.dirname(outFile));
     let failed = 0;
     try {
-        if (o.gl) console.log('A TRIAL BUILD, the drawing done by this computer\'s GPU (' + o.gl + '). Not the program the Store installs.');
+        if (o.gl) console.log('The drawing done by THIS COMPUTER\'S GPU (' + o.gl + ', loader/ps2-core-gl). It says nothing about the head unit\'s GPU.');
         console.log('On THIS COMPUTER (' + cpu + (o.cpus ? ', processors ' + o.cpus : ', every processor') + '), not the head unit. '
             + 'A game: ' + o.frames + ' frames timed after ' + o.skip + ' of start-up.\n');
         console.log('| game | setting | frames a second | of the console\'s own | the game\'s own new pictures, of 60 | 99 frames in 100 within | processor time a frame, all threads | busiest thread | memory at most |');

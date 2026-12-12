@@ -377,7 +377,7 @@ static int have_dc;
 static retro_audio_buffer_status_callback_t buf_status;
 
 #ifdef PS2_CORE_GL
-#include "gl_trial.h"                   /* a GPU for the emulator, for trials on the PC only: never in loader/ps2-core */
+#include "gpu.h"                        /* a GPU for the emulator: only in ps2-core-gl, never in the static ps2-core */
 #endif
 
 static bool env_cb(unsigned cmd, void *data)
@@ -643,21 +643,38 @@ static int count_new;
 static unsigned long frames_new;
 static uint64_t last_print;
 
+#ifdef PS2_CORE_GL
+static void video_put(const void *data, unsigned w, unsigned h, size_t pitch);
+
+/* With the GPU drawing, the finished picture is on the GPU. It is fetched back into memory, and from there on it is
+ * a picture like the software renderer's: into the renderer's frame file, or to the app, or kept. */
 static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
+{
+    static uint32_t *gpu_px;
+    enum retro_pixel_format was = pix_fmt;
+    if (data != RETRO_HW_FRAME_BUFFER_VALID) { video_put(data, w, h, pitch); return; }
+    if (!w || !h || w > MAX_W || h > MAX_H) { frames_odd++; return; }
+    if (!ff_path && !frame_mem && !(shot_keep && shot_buf)) {     /* a timed run that shows nobody its pictures: counted only */
+        last_w = w;
+        last_h = h;
+        frames_seen++;
+        return;
+    }
+    if (!gpu_px) gpu_px = malloc((size_t)MAX_W * MAX_H * 4);
+    if (!gpu_px || !gl_read(w, h, gpu_px)) { frames_odd++; return; }
+    pix_fmt = RETRO_PIXEL_FORMAT_XRGB8888;
+    video_put(gpu_px, w, h, (size_t)w * 4);
+    pix_fmt = was;
+}
+#else
+#define video_put video_cb
+#endif
+
+static void video_put(const void *data, unsigned w, unsigned h, size_t pitch)
 {
     uint8_t *px;
     uint32_t len;
     unsigned x, y;
-#ifdef PS2_CORE_GL
-    if (data == RETRO_HW_FRAME_BUFFER_VALID) {          /* the picture is on the GPU; read back only to keep one */
-        if (!w || !h || w > MAX_W || h > MAX_H) { frames_odd++; return; }
-        last_w = w;
-        last_h = h;
-        frames_seen++;
-        if (shot_keep && shot_buf && gl_read(w, h, shot_buf)) { shot_w = w; shot_h = h; }
-        return;
-    }
-#endif
     if (!data) { frames_same++; return; }               /* nothing changed on the console's screen */
     if (!w || !h || w > MAX_W || h > MAX_H) { frames_odd++; return; }
     last_w = w;
@@ -1185,6 +1202,10 @@ static void core_stop(void)
 #endif
     retro_unload_game();
     retro_deinit();
+#ifdef PS2_CORE_GL
+    gl_context_drop();                                  /* the GPU given back in order, before the program ends */
+    gl_close();
+#endif
     alarm(0);
 }
 
@@ -1579,7 +1600,16 @@ int main(int argc, char **argv)
         return 65;
     }
 #ifdef PS2_CORE_GL
-    if (argc >= 2 && !strcmp(argv[1], "--gl-probe")) return gl_probe();
+    if (argc >= 2 && !strcmp(argv[1], "--gl-probe")) {  /* [--gl-device NODE]: contexts made, asked what they are, given back */
+        int r;
+        if (argc >= 4 && !strcmp(argv[2], "--gl-device")) gl_device = argv[3];
+        else if (argc != 2) return usage();
+        be_careful();
+        alarm(20);                                      /* a driver that never answers does not keep this program */
+        r = gl_probe();
+        fflush(stdout);
+        _exit(r);
+    }
 #endif
     if (argc >= 2 && !strcmp(argv[1], "--options")) {
         take_stdout();
@@ -1673,6 +1703,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--var")) { var_line(v, 1); i++; }
 #ifdef PS2_CORE_GL
         else if (!strcmp(a, "--gl")) { gl_want = !strcmp(v, "es") ? RETRO_HW_CONTEXT_OPENGLES_VERSION : RETRO_HW_CONTEXT_OPENGL_CORE; i++; }
+        else if (!strcmp(a, "--gl-device")) { gl_device = v; i++; }
 #endif
         else return usage();
     }

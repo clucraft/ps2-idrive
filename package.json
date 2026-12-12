@@ -9,6 +9,8 @@
     "test:node8": "node tools/node8.js test/run.js",
     "build:core": "node core/build.js",
     "check:core": "node core/build.js --check",
+    "build:core:gl": "node core/build.js --gl",
+    "check:core:gl": "node core/build.js --gl --check",
     "build:padtest": "node tools/build-padtest.js",
     "check:padtest": "node tools/build-padtest.js --check",
     "bench": "node tools/bench.js",

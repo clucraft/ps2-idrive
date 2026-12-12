@@ -51,18 +51,19 @@ else {
         assert(!names.some((f) => /vulkan|glad|GSDeviceOGL/i.test(f)), 'a hardware renderer\'s file is in the list');
         assert(p.sources.filter((s) => s.lang === 'c++').length <= 2, 'more C++ than there was');
     });
-    check('build: the trial with a GPU cannot become the file the Store installs, and the frontend has it switched off', () => {
-        const r = spawnSync(process.execPath, [path.join(ROOT, 'core/build.js'), '--gl'], { encoding: 'utf8' });
-        assert(r.status === 1 && /--gl is a trial/.test(r.stderr), 'exit ' + r.status + ' ' + r.stderr);
-        const c = spawnSync(process.execPath, [path.join(ROOT, 'core/build.js'), '--gl', '--check'], { encoding: 'utf8' });
-        assert(c.status === 1 && /--gl is a trial/.test(c.stderr), 'exit ' + c.status + ' ' + c.stderr);
+    check('build: the static emulator has nothing of the GPU in it, and the GPU one opens only a render node, plainly', () => {
         // every line of the frontend that touches the GPU stands between #ifdef PS2_CORE_GL and its #endif
         let inside = 0;
         fs.readFileSync(path.join(ROOT, 'core/ps2_core.c'), 'utf8').split('\n').forEach((l, i) => {
             if (/^#ifdef PS2_CORE_GL/.test(l)) inside++;
             else if (inside && /^#(else|endif)/.test(l)) inside--;
-            else if (!inside && !/^\s*(\/\*|\*)/.test(l)) assert(!/\bgl_[a-z]+\(|\bg_[A-Z][A-Za-z]+\(|gl_trial\.h/.test(l), 'line ' + (i + 1) + ' reaches the GPU outside the switch: ' + l.trim());
+            else if (!inside && !/^\s*(\/\*|\*)/.test(l)) assert(!/\bgl_[a-z]+\(|\bg_[A-Z][A-Za-z]+\(|gpu\.h/.test(l), 'line ' + (i + 1) + ' reaches the GPU outside the switch: ' + l.trim());
         });
+        const gpu = fs.readFileSync(path.join(ROOT, 'core/gpu.h'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        assert(!/card0|priority|0x3100|0x3101|0x3102|0x3103/i.test(gpu), 'the GPU code names a card node or a context priority');
+        assert(/stat\(gl_device, &st\)[\s\S]*minor\(st\.st_rdev\) < 128[\s\S]*open\(gl_device/.test(gpu), 'the device is not looked at before it is opened');
+        const attrs = (gpu.match(/attr\[n\+\+\] = (0x[0-9A-Fa-f]+)/g) || []).map((a) => a.slice(-6));
+        assert.deepStrictEqual(attrs.sort(), ['0x3098', '0x30FB', '0x30FD'], 'a context is asked for with more than its version and profile: ' + attrs);
     });
     check('build: nothing in the program may choose code the head unit\'s processor has not', () => {
         const p = build.plan(), by = {};
@@ -227,7 +228,15 @@ else {
         if (sh(['sh', '-c', 'command -v objdump && command -v readelf']).status !== 0) console.log('skip the look at every instruction in ps2-core: no objdump here');
         else check('emulator: no instruction in the file is one the head unit\'s Atom lacks (tools/check-elf.sh)', () => {
             const r = sh(['bash', 'tools/check-elf.sh', 'loader/ps2-core']);
-            assert(r.status === 0 && /^ok   loader\/ps2-core/.test(r.stdout), String(r.stdout) + String(r.stderr));
+            assert(r.status === 0 && /^ok   loader\/ps2-core /.test(r.stdout), String(r.stdout) + String(r.stderr));
+            const g = sh(['bash', 'tools/check-elf.sh', '--dynamic', 'loader/ps2-core-gl']);
+            assert(g.status === 0 && /^ok   loader\/ps2-core-gl /.test(g.stdout), String(g.stdout) + String(g.stderr));
+        });
+        check('emulator with the GPU renderer (' + how + '): it says what it is, and a device that is no render node is left alone', () => {
+            const v = core.ask(['--version'], 20000, { gl: true });
+            assert(v.ok && /^ps2-core \d+ LRPS2 [0-9a-f]{7}$/.test(v.out), v.out + v.err);
+            const p = core.ask(['--gl-probe', '--gl-device', '/dev/null'], 20000, { gl: true });
+            assert(p.status === 1 && /not a GPU's render node/.test(p.err) && /^no display/.test(p.out), p.status + ' ' + p.out + ' ' + p.err);
         });
     } finally {
         try { (function rm(d) { fs.readdirSync(d).forEach((n) => { const f = path.join(d, n); if (fs.lstatSync(f).isDirectory()) rm(f); else fs.unlinkSync(f); }); fs.rmdirSync(d); })(tmp); } catch (e) { /* the system's temporary folder is cleared by itself */ }

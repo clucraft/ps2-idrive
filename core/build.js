@@ -5,9 +5,11 @@
  *   node core/build.js          (npm run build:core)        loader/ps2-core, for the head unit (and any x86-64 Linux)
  *   node core/build.js --check  builds into a temporary folder and says whether loader/ps2-core is what this source gives
  *   node core/build.js --list   prints the sources and the flags, and builds nothing
- *   node core/build.js --gl --out DIR   A TRIAL FOR THE PC, never the file the Store installs: the same, with the
- *                               emulator's OpenGL renderer built in, as a glibc program that opens the machine's
- *                               own libEGL (core/gl_trial.h). Refuses to write into loader/
+ *   node core/build.js --gl     loader/ps2-core-gl: the same emulator with its OpenGL renderer built in, for the head
+ *                               unit's GPU. No longer one static file: it has to open the machine's own graphics
+ *                               library (core/gpu.h), so it is a glibc program that asks for nothing newer than the
+ *                               head unit's glibc 2.27 and names the program loader where the head unit has it
+ *                               (/lib). Its C++ runtime is linked in. --check and --out work with it too.
  *
  * Taken from ps1-idrive's core/build.js. What is different here, and why:
  *   - The file list is read from the core's own Makefile.common, not written out here. LRPS2 has some 370 files
@@ -40,15 +42,13 @@ const { spawn, spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const CORE = path.join(ROOT, 'vendor', 'lrps2');
 const WIN = process.platform === 'win32';
-/* --gl: a trial for the PC only, never the file the Store installs. The emulator's OpenGL renderer is built in,
- * and the program is no longer one static file: it opens the machine's own libEGL when it runs, so it is a glibc
- * program (nothing newer than glibc 2.27, which is what the head unit has), with its C++ runtime linked in.
- * main() refuses to write such a build into loader/. core/gl_trial.h says what it is for. */
+/* --gl: the emulator with its OpenGL renderer, as a second program (ps2-core-gl). The static ps2-core stays as it
+ * is and opens no GPU. */
 const GL = process.argv.indexOf('--gl') >= 0;
 const TARGET = process.env.CORE_TARGET || (GL ? 'x86_64-linux-gnu.2.27' : 'x86_64-linux-musl');
 const MARCH = process.env.CORE_MARCH || 'silvermont';
 const OPT = process.env.OPT || '-O3';
-const OUT = 'ps2-core';
+const OUT = GL ? 'ps2-core-gl' : 'ps2-core';
 
 /* ------------------------------------------------------------------ the core's own list of files */
 
@@ -261,7 +261,7 @@ async function build(outDir, tmp, opts) {
     const objs = await compile(sources.concat(own, front), tmp, common, Math.max(2, os.cpus().length));
     const out = path.join(outDir, OUT);
     const rsp = path.join(tmp, 'link.rsp');
-    fs.writeFileSync(rsp, ['-target', TARGET, '-march=' + MARCH].concat(GL ? [] : ['-static'], ['-s', '-Wl,--gc-sections', '-Wl,--build-id=none', '-o', slash(out)])
+    fs.writeFileSync(rsp, ['-target', TARGET, '-march=' + MARCH].concat(GL ? ['-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2'] : ['-static'], ['-s', '-Wl,--gc-sections', '-Wl,--build-id=none', '-o', slash(out)])
         .concat(objs.map(slash), ['-lm', '-lpthread'], GL ? ['-ldl'] : []).map((a) => '"' + a.replace(/"/g, '\\"') + '"').join('\n'));
     const z = zig();
     const r = spawnSync(z[0], z.slice(1).concat(['c++', '@' + rsp]), { cwd: CORE, stdio: 'inherit' });
@@ -287,9 +287,6 @@ async function main(argv) {
     }
     const check = argv.indexOf('--check') >= 0;
     const o = argv.indexOf('--out');
-    if (GL && (check || o < 0 || path.resolve(argv[o + 1]) === path.join(ROOT, 'loader'))) {
-        throw new Error('--gl is a trial for the PC and never the file the Store installs: give it --out with a folder of its own, such as .cache/trial-gl');
-    }
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ps2-core-'));
     const outDir = check ? tmp : o >= 0 ? path.resolve(argv[o + 1]) : path.join(ROOT, 'loader');
     const f = argv.indexOf('--front');
