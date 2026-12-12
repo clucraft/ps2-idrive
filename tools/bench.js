@@ -1,14 +1,17 @@
 'use strict';
 /** bench.js - timed runs of ps2-core on this computer: every game given, under every setting worth knowing.
  *
- *   node tools/bench.js --bios FILE [--games DIR-or-FILE]... [--frames 1800] [--skip 600] [--cpus 0,2,4,6]
- *                       [--only baseline,mtvu] [--slow]
+ *   node tools/bench.js --bios FILE [--games DIR-or-FILE]... [--scenes FILE]... [--frames 1800] [--skip 600]
+ *                       [--cpus 0,2,4,6] [--only baseline,mtvu] [--slow] [--no-pad-test]
  *   node tools/bench.js --list        the settings, and whether the emulator knows each of them
  *
  * --bios   the owner's BIOS dump. It is never copied: a link to it is put into a scratch folder outside the
  *          repository, because the emulator writes beside its BIOS (the console's settings) and beside its games'
  *          saves (memory cards). The scratch folder is removed at the end.
  * --games  folders or files, read where they are. Pad Test (loader/games/Pad_Test.elf) always runs first.
+ * --scenes a list of places in games, kept by tools/scene.js (out/scenes/<name>.scenes.json): each is timed from
+ *          its place, with the gamepad doing what the scene says. This is how a game is timed where it counts,
+ *          and not on its makers' signs.
  * --bios-screen  also the BIOS with no game in the console, which needs nothing but the BIOS and is real work for
  *          the emulator: its start-up animation (frames 100 to 700), and the screen it then waits on (a console
  *          that has never been set up asks for its language; frames 900 to 2700).
@@ -25,6 +28,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const core = require('./core');
+const scene = require('./scene');
 
 const ROOT = core.ROOT;
 const PAD_TEST = path.join(ROOT, 'loader', 'games', 'Pad_Test.elf');
@@ -37,6 +41,7 @@ const SETTINGS = [
     { name: 'renderer 0 threads', vars: { pcsx2_sw_renderer_threads: '0' } },
     { name: 'renderer 1 thread', vars: { pcsx2_sw_renderer_threads: '1' } },
     { name: 'renderer 3 threads', vars: { pcsx2_sw_renderer_threads: '3' } },
+    { name: 'nearest textures', vars: { pcsx2_texture_filtering: 'Nearest' }, what: 'the software renderer without the smoothing of textures' },
     { name: 'mtvu', vars: { pcsx2_mtvu: 'enabled' }, what: 'the second vector unit on a thread of its own' },
     { name: 'no instant vu1', vars: { pcsx2_instant_vu1: 'disabled' } },
     { name: 'ee 75%', vars: { pcsx2_ee_cycle_rate: '75% (Underclock)' }, what: 'a slower clock for the console\'s processor' },
@@ -96,12 +101,16 @@ function games(given) {
 const sh = core.sh, q = core.q;
 
 /** one run: the line ps2-core prints, as an object */
+const scenePad = scene.pad;
+
 function run(scratch, scene, setting, o) {
     const saves = scratch + '/saves';
     // a fresh memory card every time, and a console that has never been set up
     sh('rm -rf ' + q(saves) + ' && mkdir -p ' + q(saves) + ' && rm -f ' + q(scratch) + '/pcsx2/bios/*.nvm ' + q(scratch) + '/pcsx2/bios/*.mec');
     const args = ['--bench', String(scene.frames || o.frames), '--skip', String(scene.skip === undefined ? o.skip : scene.skip), '--system', scratch, '--saves', saves];
     if (scene.game) args.push('--game', { path: scene.game });
+    if (scene.state) args.push('--state', { path: scene.state }, '--resume');
+    if (scene.pad) args.push('--pad', scenePad(scene.pad));
     const vars = Object.assign({}, scene.vars || {}, setting.vars);
     Object.keys(vars).forEach((k) => args.push('--var', k + '=' + vars[k]));
     const r = core.ask(args, o.timeout, { cpus: o.cpus });
@@ -109,11 +118,12 @@ function run(scratch, scene, setting, o) {
     let j = null;
     try { j = line ? JSON.parse(line) : null; } catch (e) { j = null; }
     if (!j) j = { ok: false, error: r.status === null ? 'not done after ' + Math.round(o.timeout / 60000) + ' minutes' : 'exit ' + r.status + ': ' + r.err.split('\n').pop() };
+    if (j.ok && scene.state && !j.resumed) j = { ok: false, error: 'the place ' + scene.state + ' did not load' };
     return j;
 }
 
 function main(argv) {
-    const o = { frames: 1800, skip: 600, cpus: '', bios: '', games: [], only: null, slow: false, timeout: 15 * 60000 };
+    const o = { frames: 1800, skip: 600, cpus: '', bios: '', games: [], scenes: [], only: null, slow: false, timeout: 15 * 60000 };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--list') o.list = true;
@@ -121,6 +131,8 @@ function main(argv) {
         else if (a === '--bios-screen') o.biosScreen = true;
         else if (a === '--bios') { o.bios = v; i++; }
         else if (a === '--games') { o.games.push(v); i++; }
+        else if (a === '--scenes') { o.scenes.push(v); i++; }
+        else if (a === '--no-pad-test') o.noPadTest = true;
         else if (a === '--frames') { o.frames = Number(v); i++; }
         else if (a === '--skip') { o.skip = Number(v); i++; }
         else if (a === '--cpus') { o.cpus = v; i++; }
@@ -138,25 +150,31 @@ function main(argv) {
     if (!o.bios || !fs.existsSync(o.bios)) { console.error('bench: --bios FILE, the BIOS dump of your own console (it is linked, never copied)'); return 2; }
 
     const settings = SETTINGS.filter((s) => (o.only ? o.only.indexOf(s.name) >= 0 : o.slow || !s.slow));
-    const list = games(o.games).map((g) => ({ name: path.basename(g), game: g })).concat(o.biosScreen ? BIOS_SCREEN : []);
+    let list = games(o.games).filter((g) => !(o.noPadTest && g === PAD_TEST)).map((g) => ({ name: path.basename(g), game: g })).concat(o.biosScreen ? BIOS_SCREEN : []);
+    o.scenes.forEach((f) => { list = list.concat(JSON.parse(fs.readFileSync(f, 'utf8'))); });
+    list.forEach((sc) => {
+        if (sc.game && !fs.existsSync(sc.game)) throw new Error('no game at ' + sc.game);
+        if (sc.state && !fs.existsSync(sc.state)) throw new Error('no kept place at ' + sc.state + ' (tools/scene.js makes it)');
+    });
     const scratch = core.scratch(o.bios);
     const cpu = sh('grep -m1 "model name" /proc/cpuinfo | cut -d: -f2').trim();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const outFile = path.join(ROOT, 'out', 'bench-' + stamp + '.jsonl');
-    fs.mkdirSync(path.dirname(outFile), { recursive: true });
+    core.mkdirs(path.dirname(outFile));
     let failed = 0;
     try {
         console.log('On THIS COMPUTER (' + cpu + (o.cpus ? ', processors ' + o.cpus : ', every processor') + '), not the head unit. '
             + 'A game: ' + o.frames + ' frames timed after ' + o.skip + ' of start-up.\n');
-        console.log('| game | setting | frames a second | of the console\'s own | processor time a frame, all threads | busiest thread | memory at most |');
-        console.log('|---|---|---:|---:|---:|---:|---:|');
+        console.log('| game | setting | frames a second | of the console\'s own | the game\'s own new pictures, of 60 | 99 frames in 100 within | processor time a frame, all threads | busiest thread | memory at most |');
+        console.log('|---|---|---:|---:|---:|---:|---:|---:|---:|');
         list.forEach((scene) => settings.forEach((s) => {
             const j = run(scratch, scene, s, o);
             j.game = scene.name; j.setting = s.name; j.vars = s.vars; j.cpus = o.cpus || 'all'; j.host = cpu;
             fs.appendFileSync(outFile, JSON.stringify(j) + '\n');
-            if (!j.ok) { failed++; console.log('| ' + j.game + ' | ' + s.name + ' | ' + String(j.error).slice(0, 80) + ' | | | | |'); return; }
+            if (!j.ok) { failed++; console.log('| ' + j.game + ' | ' + s.name + ' | ' + String(j.error).slice(0, 80) + ' | | | | | | |'); return; }
             const top = (j.threads || []).reduce((m, t) => Math.max(m, t.ms_frame), 0);
             console.log('| ' + j.game + ' | ' + s.name + ' | ' + j.fps.toFixed(1) + ' | ' + (j.console_fps ? Math.round(100 * j.fps / j.console_fps) + ' %' : '?')
+                + ' | ' + (j.frames ? (60 * j.new / j.frames).toFixed(1) : '?') + ' | ' + j.ms_frame_p99.toFixed(2) + ' ms'
                 + ' | ' + j.cpu_ms_frame.toFixed(2) + ' ms | ' + top.toFixed(2) + ' ms | ' + Math.round(j.peak_kb / 1024) + ' MB |');
         }));
     } finally {

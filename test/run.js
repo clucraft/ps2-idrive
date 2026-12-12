@@ -19,6 +19,8 @@ const ROOT = path.join(__dirname, '..');
 const build = require(path.join(ROOT, 'core/build'));
 const core = require(path.join(ROOT, 'tools/core'));
 const bench = require(path.join(ROOT, 'tools/bench'));
+const scene = require(path.join(ROOT, 'tools/scene'));
+const zlib = require('zlib');
 
 let failed = 0;
 const check = (name, fn) => {
@@ -94,6 +96,51 @@ check('git: games, BIOS files and what a probe printed stay out; Pad Test is the
     ['loader/games/Pad_Test.elf', 'loader/ps2-core', 'core/ps2_core.c'].forEach((f) => assert(!ignored(f), f + ' is ignored'));
 });
 
+/* ---------- a game played by script to a place (tools/scene.js) ---------- */
+/** a picture of tools/scene.js, opened again: { w, h, dot(x, y) -> [r, g, b] } */
+function picture(png) {
+    let at = 8, w = 0, h = 0;
+    const idat = [];
+    while (at < png.length) {
+        const n = png.readUInt32BE(at), type = png.toString('latin1', at + 4, at + 8);
+        if (type === 'IHDR') { w = png.readUInt32BE(at + 8); h = png.readUInt32BE(at + 12); }
+        if (type === 'IDAT') idat.push(png.slice(at + 8, at + 8 + n));
+        at += 12 + n;
+    }
+    const raw = zlib.inflateSync(Buffer.concat(idat));
+    return { w, h, dot: (x, y) => { const o = y * (1 + w * 3) + 1 + x * 3; return [raw[o], raw[o + 1], raw[o + 2]]; } };
+}
+check('scenes: a gamepad script is turned into what ps2-core takes, and a wrong one is refused', () => {
+    assert.strictEqual(scene.pad('300:start,304:,900:Cross+up:0:-32768:0:0'), '300:8,304:0,900:17:0:-32768:0:0');
+    assert.strictEqual(scene.pad(''), '');
+    assert.throws(() => scene.pad('10:fire'), /no button called/);
+    assert.throws(() => scene.pad('10:cross:1:2'), /not frame:buttons/);
+    assert.throws(() => scene.pad('soon:cross'), /not a frame/);
+});
+check('scenes: a picture of ps2-core becomes a PNG with the same dots', () => {
+    const ppm = Buffer.concat([Buffer.from('P6\n3 2\n255\n'), Buffer.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])]);
+    const png = scene.png(ppm);
+    assert.strictEqual(png.slice(0, 8).toString('hex'), '89504e470d0a1a0a');
+    const p = picture(png);
+    assert.deepStrictEqual([p.w, p.h, p.dot(0, 0), p.dot(2, 1)], [3, 2, [1, 2, 3], [16, 17, 18]]);
+});
+check('scenes: every recipe in tools/scenes can be read, its scripts are sound, and its scenes start at places it keeps', () => {
+    const dir = path.join(ROOT, 'tools/scenes');
+    const files = fs.readdirSync(dir).filter((n) => /\.json$/.test(n));
+    assert(files.length >= 1);
+    files.forEach((n) => {
+        const r = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
+        assert(/^[a-z0-9-]+$/.test(r.name) && r.title && r.about && r.steps.length && r.scenes.length, n);
+        const kept = {};
+        r.steps.forEach((st) => {
+            assert(st.frames > 0, n);
+            scene.pad(st.pad || '').split(',').forEach((step) => { if (step) assert(Number(step.split(':')[0]) < st.frames, n + ': a press after the end of its step: ' + step); });
+            if (st.keep) kept[st.keep] = true;
+        });
+        r.scenes.forEach((sc) => { assert(kept[sc.from] && sc.frames > 0 && sc.name, n + ': ' + sc.name); scene.pad(sc.pad || ''); });
+    });
+});
+
 /* ---------- the emulator itself, where this computer can run it ---------- */
 if (!core.canRun()) console.log('skip the emulator itself: loader/ps2-core is a program for x86-64 Linux (this is ' + process.platform + ' ' + process.arch + (process.platform === 'win32' ? ' without WSL' : '') + ')');
 else {
@@ -122,6 +169,15 @@ else {
             assert(Object.keys(known).length > 60, Object.keys(known).length + ' options');
             assert(known.pcsx2_renderer.values.indexOf('Software (SW)') >= 0, known.pcsx2_renderer.values.join('|'));
             assert.deepStrictEqual(bench.unknown(known), []);
+            // the pads this project reads have no ANALOG button: the emulator's pads start with their sticks on
+            assert.deepStrictEqual([known.pcsx2_analog_mode1.def, known.pcsx2_analog_mode2.def], ['enabled', 'enabled']);
+        });
+        check('emulator (' + how + '): a gamepad script that is not one is refused before anything starts', () => {
+            ['5:1,3:1', '5', '5:1:2', 'x:1', '5:1:0:0:0:99999'].forEach((bad) => {
+                const r = core.ask(['--bench', '1', '--system', { path: tmp }, '--pad', bad], 30000);
+                assert(r.status === 64 && /--pad/.test(r.err), bad + ': exit ' + r.status + ' ' + r.err);
+            });
+            assert.deepStrictEqual(fs.readdirSync(tmp), []);
         });
         check('emulator (' + how + '): without a BIOS a timed run and a game both end with a plain message, not a crash', () => {
             const sys = path.join(tmp, 'sys'), saves = path.join(tmp, 'saves'), game = path.join(ROOT, 'loader/games/Pad_Test.elf');
@@ -255,6 +311,26 @@ async function played() {
                 assert.strictEqual(g.exit, 0);
                 assert.strictEqual(core.sh('ls ' + core.q(ff) + ' 2>/dev/null || true'), '', 'the frame file was left behind');
             } finally { g.stop(); core.sh('rm -f ' + core.q(ff)); }
+        });
+        await acheck('played: a timed run with nobody at the gamepad: a script presses cross, the place is kept, and a later run goes on from it', () => {
+            const out = fs.mkdtempSync(path.join(os.tmpdir(), 'ps2-scene-'));
+            const at = path.join(out, 'held.state'), on = path.join(out, 'let-go.state');
+            try {
+                let j = scene.play({ bios, game: game.path, frames: 900, pad: '600:cross', to: at });
+                assert(j.ok && j.resumed === false && j.skipped === 900, JSON.stringify(j));
+                let p = picture(fs.readFileSync(j.png));
+                assert.deepStrictEqual([p.w, p.h], [640, 448]);
+                assert(near(p.dot(504, 232), [0x60, 0xa0, 0xf0]), 'the cross key is ' + p.dot(504, 232));
+                assert(fs.statSync(at).size > 30 << 20, 'the kept place is ' + fs.statSync(at).size + ' bytes');
+                j = scene.play({ bios, game: game.path, frames: 120, from: at, to: on });
+                assert(j.ok && j.resumed === true, JSON.stringify(j));
+                p = picture(fs.readFileSync(j.png));
+                assert(near(p.dot(504, 232), GREY) && near(p.dot(256, 244), WHITE), 'after going on with no button held: ' + p.dot(504, 232));
+                // and the timed run's own figures: every frame of Pad Test is a new picture
+                const r = core.ask(['--bench', '120', '--skip', '30', '--system', dir, '--saves', dir + '/saves', '--game', game, '--state', { path: at }, '--resume'], 120000, { env });
+                j = JSON.parse(r.out.split('\n').pop());
+                assert(j.ok && j.resumed && j.frames === 120 && j.new >= 118 && j.new <= 120 && j.ms_frame_p99 >= j.ms_frame && j.ms_frame_max >= j.ms_frame_p99, r.out);
+            } finally { fs.readdirSync(out).forEach((n) => fs.unlinkSync(path.join(out, n))); fs.rmdirSync(out); }
         });
         await acheck('played: nothing was written where the owner keeps the BIOS', () => {
             const kept = fs.readdirSync(path.dirname(bios)).length;

@@ -11,6 +11,7 @@
     "check:core": "node core/build.js --check",
     "build:padtest": "node tools/build-padtest.js",
     "check:padtest": "node tools/build-padtest.js --check",
-    "bench": "node tools/bench.js"
+    "bench": "node tools/bench.js",
+    "scene": "node tools/scene.js"
   }
 }

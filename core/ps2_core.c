@@ -16,10 +16,14 @@
  *   ps2-core --check --system DIR [--game FILE]
  *                                      with a BIOS: two seconds of the game (or of the BIOS's own screen) as fast
  *                                      as they go, and how long that took
- *   ps2-core --bench N [--skip M] --system DIR [--game FILE] [--saves DIR] [--state FILE] [--frames FILE]
- *            [--shot FILE] [--var key=value]...
+ *   ps2-core --bench N [--skip M] --system DIR [--game FILE] [--saves DIR] [--state FILE [--resume]] [--frames FILE]
+ *            [--shot FILE] [--pad SCRIPT] [--keep FILE] [--var key=value]...
  *                                      the timed run: M frames to get going, then N as fast as they go. One line
- *                                      of JSON: the time, and what each thread used of a processor for a frame
+ *                                      of JSON: the time, and what each thread used of a processor for a frame.
+ *                                      --pad is the gamepad in port 1 with nobody at it: "frame:buttons" or
+ *                                      "frame:buttons:lx:ly:rx:ry", joined by commas, frames counted from the
+ *                                      start of the run, each held until the next. --keep writes the place the
+ *                                      run ended at, for a later run to --resume from (with --state)
  *   ps2-core --free DIR                the room in a folder (Node 8 cannot ask): the bytes free on its disk, then the
  *                                      bytes the folder's owner may still store there, -1 where the disk sets no limit
  *   ps2-core --system DIR [--game FILE] [--saves DIR] [--state FILE] [--resume] [--frames FILE] [--var key=value]...
@@ -331,8 +335,9 @@ static void vars_defaults(const struct retro_core_options_v2 *o)
     for (d = o->definitions; d->key; d++) {
         if (d->default_value) var_put(d->key, d->default_value, 0);
         if (print_options) {
+            const struct var *v = var_find(d->key);         /* (what this program starts with, where that differs) */
             int i;
-            dprintf(out_fd, "%s\t%s\t", d->key, d->default_value ? d->default_value : "");
+            dprintf(out_fd, "%s\t%s\t", d->key, v ? v->value : d->default_value ? d->default_value : "");
             for (i = 0; i < RETRO_NUM_CORE_OPTION_VALUES_MAX && d->values[i].value; i++)
                 dprintf(out_fd, "%s%s", i ? "|" : "", d->values[i].value);
             dprintf(out_fd, "\t%s\n", d->desc ? d->desc : "");
@@ -597,6 +602,13 @@ static uint32_t *shot_buf;
 static unsigned shot_w, shot_h;
 static int shot_keep;
 
+/* --bench: how many pictures differ from the one before. A game that draws 30 times a second shows each of its
+ * pictures twice, and one that cannot keep up shows them three or four times: the emulator's own frame rate does
+ * not tell. Told from one dot in 64, which costs nothing to speak of. */
+static int count_new;
+static unsigned long frames_new;
+static uint64_t last_print;
+
 static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
 {
     uint8_t *px;
@@ -607,6 +619,16 @@ static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch)
     last_w = w;
     last_h = h;
     frames_seen++;
+    if (count_new) {
+        static uint32_t row[MAX_W];
+        uint64_t print = 0xcbf29ce484222325ULL;
+        for (y = 0; y < h; y += 8) {
+            const uint32_t *s = row_xrgb(data, pitch, y, w, row);
+            for (x = 0; x < w; x += 8) { print ^= s[x] & 0xffffffu; print *= 0x100000001b3ULL; }
+        }
+        if (print != last_print) frames_new++;
+        last_print = print;
+    }
     if (shot_keep && shot_buf) {
         static uint32_t tmp[MAX_W];
         for (y = 0; y < h; y++) {
@@ -745,6 +767,53 @@ static void pads_apply(void)
         pad_kind_now[i] = pads[i].kind;
         /* (to this emulator a joypad is a DualShock 2, sticks and pressure and all) */
         retro_set_controller_port_device(i, pads[i].kind ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+    }
+}
+
+/* --pad: what the gamepad in port 1 does in a timed run, where nobody is at it. Frames count from the start of the
+ * run and rise; a step holds until the next. */
+struct pad_step { long frame; unsigned buttons; int axis[4]; };
+static struct pad_step pad_steps[512];
+static int n_pad_steps, pad_step_next;
+
+static int pad_script(const char *s)
+{
+    while (*s) {
+        struct pad_step *p;
+        char *end;
+        int k;
+        if (n_pad_steps == (int)(sizeof(pad_steps) / sizeof(pad_steps[0]))) return -1;
+        p = &pad_steps[n_pad_steps];
+        memset(p, 0, sizeof(*p));
+        p->frame = strtol(s, &end, 10);
+        if (end == s || *end != ':' || p->frame < 0 || (n_pad_steps && p->frame <= p[-1].frame)) return -1;
+        s = end + 1;
+        p->buttons = (unsigned)strtoul(s, &end, 0) & 0xffffu;
+        if (end == s) return -1;
+        for (k = 0; k < 4 && *end == ':'; k++) {
+            long v;
+            s = end + 1;
+            v = strtol(s, &end, 10);
+            if (end == s || v < -32768 || v > 32767) return -1;
+            p->axis[k] = (int)v;
+        }
+        if (k != 0 && k != 4) return -1;
+        if (*end == ',') end++;
+        else if (*end) return -1;
+        s = end;
+        n_pad_steps++;
+    }
+    return 0;
+}
+
+static void pad_script_at(long frame)
+{
+    while (pad_step_next < n_pad_steps && pad_steps[pad_step_next].frame <= frame) {
+        const struct pad_step *p = &pad_steps[pad_step_next++];
+        int k;
+        pads[0].buttons = (uint16_t)p->buttons;
+        for (k = 0; k < 4; k++) pads[0].axis[k] = (int16_t)p->axis[k];
+        pads[0].has_triggers = 0;
     }
 }
 
@@ -1045,6 +1114,11 @@ static void core_start(void)
     /* Ours, not the emulator's to choose: the renderer that draws with the processor into plain memory. "Auto"
      * would ask for a GPU first (and be refused, see env_cb); this does not ask. */
     var_put("pcsx2_renderer", "Software (SW)", 1);
+    /* A DualShock 2 has a button that turns its sticks on, and the pads this project reads have none. A game that
+     * does not turn them on itself (Grand Theft Auto III is one) would never see a stick. So the pads start with
+     * their sticks on, unless the app asks otherwise. */
+    var_put("pcsx2_analog_mode1", "enabled", 0);
+    var_put("pcsx2_analog_mode2", "enabled", 0);
     retro_set_environment(env_cb);
     retro_set_video_refresh(video_cb);
     retro_set_audio_sample(audio_cb);
@@ -1291,7 +1365,7 @@ static const char *check_memory(void)
 static int usage(void)
 {
     fprintf(stderr, "ps2-core --version | --options | --check [memory] [--system DIR] [--game FILE] | --free DIR |"
-                    " [--bench N [--skip M] [--shot FILE]] --system DIR [--game FILE] [--saves DIR] [--state FILE] [--resume]"
+                    " [--bench N [--skip M] [--shot FILE] [--pad SCRIPT] [--keep FILE]] --system DIR [--game FILE] [--saves DIR] [--state FILE] [--resume]"
                     " [--frames FILE] [--var key=value]...\n");
     return 64;
 }
@@ -1303,34 +1377,57 @@ static void fnv(uint64_t *h, const void *data, size_t n)
     for (i = 0; i < n; i++) { *h ^= p[i]; *h *= 0x100000001b3ULL; }
 }
 
+static int by_size(const void *a, const void *b)
+{
+    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    return x < y ? -1 : x > y;
+}
+
 /* --bench: `skip` frames to get going, `n` frames timed, as fast as they go. One line of JSON to the caller. */
-static int bench(long n, long skip, int resume, const char *shot_path)
+static int bench(long n, long skip, int resume, const char *shot_path, const char *keep_path)
 {
     char buf[4096];
-    int64_t t0, t1, c0, c1;
-    unsigned long seen0, same0;
+    int64_t t0, t1, c0, c1, ta, tb;
+    unsigned long seen0, same0, new0;
     uint64_t h = 0xcbf29ce484222325ULL;
+    uint32_t *each = n > 0 ? malloc((size_t)n * sizeof(uint32_t)) : NULL;      /* every timed frame, in microseconds */
+    double p99 = 0.0, slowest = 0.0;
     int resumed = 0, i, o;
-    long f;
+    long f, at = 0;
 
     state_ready();
     if (resume) resumed = state_load();
     threads_look(3, 0);
-    for (f = 0; f < skip; f++) { retro_run(); frames_run++; sound_n = 0; }
+    for (f = 0; f < skip; f++) { pad_script_at(at++); retro_run(); frames_run++; sound_n = 0; }
     threads_look(3, 0);
-    seen0 = frames_seen; same0 = frames_same;
+    count_new = 1;
+    seen0 = frames_seen; same0 = frames_same; new0 = frames_new;
     convert_ns = 0;
     c0 = cpu_ns();
-    t0 = now_ns();
-    for (f = 0; f < n; f++) { retro_run(); frames_run++; sound_n = 0; }
-    t1 = now_ns();
+    t0 = ta = now_ns();
+    for (f = 0; f < n; f++) {
+        pad_script_at(at++);
+        retro_run();
+        frames_run++;
+        sound_n = 0;
+        tb = now_ns();
+        if (each) each[f] = (uint32_t)((tb - ta) / 1000);
+        ta = tb;
+    }
+    t1 = ta;
     c1 = cpu_ns();
+    count_new = 0;
     threads_look(3, 1);
+    if (each) {
+        qsort(each, (size_t)n, sizeof(uint32_t), by_size);
+        p99 = each[(size_t)(n - 1) * 99 / 100] / 1000.0;
+        slowest = each[n - 1] / 1000.0;
+    }
 
     /* two more, untimed, to keep a picture of where the run ended */
     shot_buf = malloc((size_t)MAX_W * MAX_H * 4);
     shot_keep = 1;
-    for (f = 0; f < 2; f++) { retro_run(); frames_run++; sound_n = 0; }
+    for (f = 0; f < 2; f++) { pad_script_at(at++); retro_run(); frames_run++; sound_n = 0; }
     shot_keep = 0;
     if (shot_buf && shot_w) {
         fnv(&h, shot_buf, (size_t)shot_w * shot_h * 4);
@@ -1351,14 +1448,21 @@ static int bench(long n, long skip, int resume, const char *shot_path)
         state_frame = ~0UL;
         if (state_save(0) != 0) note("no state was written");
     }
+    if (keep_path) {                                    /* the same, also after a run that began at a saved place */
+        state_path = keep_path;
+        state_frame = ~0UL;
+        if (state_save(0) != 0) { note("no state was written to %s", keep_path); return 1; }
+    }
 
     o = snprintf(buf, sizeof(buf), "{\"ok\":true,\"core\":\"%s\",\"rev\":\"%s\",\"frames\":%ld,\"skipped\":%ld,\"resumed\":%s,"
-                 "\"ms\":%.1f,\"fps\":%.2f,\"ms_frame\":%.3f,\"cpu_ms_frame\":%.3f,\"pictures\":%lu,\"same\":%lu,\"w\":%u,\"h\":%u,"
+                 "\"ms\":%.1f,\"fps\":%.2f,\"ms_frame\":%.3f,\"ms_frame_p99\":%.3f,\"ms_frame_max\":%.3f,"
+                 "\"cpu_ms_frame\":%.3f,\"pictures\":%lu,\"same\":%lu,\"new\":%lu,\"w\":%u,\"h\":%u,"
                  "\"console_fps\":%.3f,\"convert_ms_frame\":%.3f,\"peak_kb\":%ld,\"now_kb\":%ld,\"state_bytes\":%lu,\"picture\":\"%016llx\","
                  "\"threads\":[",
                  CORE_NAME, REV, n, skip, resumed ? "true" : "false",
                  (double)(t1 - t0) / 1e6, n ? (double)n * 1e9 / (double)(t1 - t0) : 0.0, n ? (double)(t1 - t0) / 1e6 / (double)n : 0.0,
-                 n ? (double)(c1 - c0) / 1e6 / (double)n : 0.0, frames_seen - seen0, frames_same - same0, last_w, last_h,
+                 p99, slowest, n ? (double)(c1 - c0) / 1e6 / (double)n : 0.0, frames_seen - seen0, frames_same - same0,
+                 frames_new - new0, last_w, last_h,
                  core_fps, n ? (double)convert_ns / 1e6 / (double)n : 0.0, mem_kb("VmHWM"), mem_kb("VmRSS"),
                  (unsigned long)state_len, shot_w ? (unsigned long long)h : 0ULL);
     for (i = 0; i < n_threads && o < (int)sizeof(buf) - 96; i++) {
@@ -1373,7 +1477,7 @@ static int bench(long n, long skip, int resume, const char *shot_path)
 
 int main(int argc, char **argv)
 {
-    const char *game = NULL, *shot_path = NULL;
+    const char *game = NULL, *shot_path = NULL, *keep_path = NULL;
     struct retro_game_info info;
     struct retro_system_av_info av;
     char esc[1200];
@@ -1477,6 +1581,11 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--state")) { state_path = v; i++; }
         else if (!strcmp(a, "--frames")) { ff_path = v; i++; }
         else if (!strcmp(a, "--shot")) { shot_path = v; i++; }
+        else if (!strcmp(a, "--keep")) { keep_path = v; i++; }
+        else if (!strcmp(a, "--pad")) {
+            if (pad_script(v) != 0) { fprintf(stderr, "ps2-core: --pad: \"frame:buttons[:lx:ly:rx:ry],...\", frames rising\n"); return 64; }
+            i++;
+        }
         else if (!strcmp(a, "--bench")) { bench_n = atol(v); i++; }
         else if (!strcmp(a, "--skip")) { bench_skip = atol(v); i++; }
         else if (!strcmp(a, "--var")) { var_line(v, 1); i++; }
@@ -1522,7 +1631,7 @@ int main(int argc, char **argv)
     pads_apply();
 
     if (bench_n >= 0) {
-        int r = bench(bench_n, bench_skip, resume, shot_path);
+        int r = bench(bench_n, bench_skip, resume, shot_path, keep_path);
         ff_close(1);
         core_stop();
         _exit(r);

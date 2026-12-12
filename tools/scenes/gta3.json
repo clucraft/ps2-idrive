@@ -1,0 +1,20 @@
+{
+ "name": "gta3",
+ "title": "GTA III",
+ "about": "Grand Theft Auto III, the American edition (disc SLUS-20062, version 1.40), from its start with an empty memory card to the first street of the game. Made on the PC on 2026-12-11 with ps2-core at LRPS2 29d310e; a place kept on one emulator build may not load on another, and then this is how to make it again. Frames count from the start of each step.",
+ "steps": [
+  { "frames": 1600, "pad": "500:cross,506:,650:cross,656:,800:cross,806:,900:start,906:", "what": "the makers' signs, pressed away" },
+  { "frames": 1800, "pad": "310:cross,316:,910:start,916:", "keep": "film", "what": "the title, the loading screens, and the opening film has begun (the console draws it; it is not a video)" },
+  { "frames": 600, "what": "ten seconds of the film" },
+  { "frames": 1500, "pad": "310:cross,316:,910:cross,916:", "keep": "bridge", "what": "the film pressed away: on foot at Callahan Bridge, at night" },
+  { "frames": 480, "pad": "10:triangle,22:", "keep": "car", "what": "into the car that stands there" },
+  { "frames": 774, "pad": "0:cross,152:cross+left,159:cross,194:,236:cross+left,241:cross,278:,320:cross,362:,404:cross,434:,466:cross,496:,528:cross,558:,590:cross,620:,652:cross,682:,714:cross,744:", "keep": "crossing", "what": "down the bridge's road to the first crossing in Trenton" }
+ ],
+ "scenes": [
+  { "name": "the opening film", "from": "film", "skip": 60, "frames": 540 },
+  { "name": "on foot at the bridge", "from": "bridge", "skip": 120, "frames": 1800 },
+  { "name": "driving into the city", "from": "car", "skip": 120, "frames": 654,
+    "pad": "0:cross,152:cross+left,159:cross,194:,236:cross+left,241:cross,278:,320:cross,362:,404:cross,434:,466:cross,496:,528:cross,558:,590:cross,620:,652:cross,682:,714:cross,744:" },
+  { "name": "at a crossing, traffic and people", "from": "crossing", "skip": 120, "frames": 1800 }
+ ]
+}

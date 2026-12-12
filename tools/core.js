@@ -76,4 +76,12 @@ function drop(dir) {
     if (/^\/tmp\/ps2-scratch\.[A-Za-z0-9]{6}$/.test(dir)) sh('rm -rf ' + q(dir));
 }
 
-module.exports = { BIN, ROOT, command, present, canRun, ask, wslPath, seen, sh, q, scratch, drop };
+/** make a folder and those above it (Node 8 has no { recursive: true }) */
+function mkdirs(dir) {
+    const d = path.resolve(dir);
+    if (fs.existsSync(d)) return;
+    mkdirs(path.dirname(d));
+    try { fs.mkdirSync(d); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+}
+
+module.exports = { BIN, ROOT, command, present, canRun, ask, wslPath, seen, sh, q, scratch, drop, mkdirs };
